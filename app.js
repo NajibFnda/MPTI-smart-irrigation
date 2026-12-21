@@ -282,12 +282,16 @@ document.addEventListener('DOMContentLoaded', () => {
 
   const weatherState = {
     loaded: false,
+    weatherCode: 0,
     temp: '--',
     condition: 'Memuat...',
     iconType: 'partly',
     humidity: '--',
     wind: '--',
     rainChance: 0,
+    shouldSkipRain: false,
+    bannerTone: 'safe',
+    bannerText: 'Memuat data...',
     adviceShort: 'Memuat...',
     adviceLong: 'Mengambil data prakiraan cuaca terbaru untuk lokasi lahan...',
     updatedAt: '-',
@@ -452,19 +456,25 @@ document.addEventListener('DOMContentLoaded', () => {
           tone: 'bg-rose-50 border-rose-100',
           title: `${p.name} tanah mulai kering (${p.moisture}%)`,
           desc:
-            weatherState.rainChance >= 60
-              ? `Penyiraman ditunda karena peluang hujan ${weatherState.rainChance}%.`
+            weatherState.shouldSkipRain
+              ? `Penyiraman ditunda (${weatherState.condition}, peluang hujan ${weatherState.rainChance}%).`
               : `Di bawah batas minimum ${state.minMoistureThreshold}%.`,
         });
       });
 
     // 3. Real Open-Meteo rain alert
     if (weatherState.loaded) {
-      if (weatherState.rainChance >= 60) {
+      if (weatherState.shouldSkipRain) {
         alerts.push({
           tone: 'bg-amber-50 border-amber-100',
-          title: `Peluang hujan ${weatherState.rainChance}% di ${state.locationName}`,
+          title: `${weatherState.condition} / peluang hujan ${weatherState.rainChance}% di ${state.locationName}`,
           desc: 'Sistem menunda jadwal siram otomatis untuk menghemat air tandon.',
+        });
+      } else if (weatherState.bannerTone === 'watch') {
+        alerts.push({
+          tone: 'bg-amber-50 border-amber-100',
+          title: `Cuaca ${state.locationName}: ${weatherState.temp}°C ${weatherState.condition}`,
+          desc: `Peluang hujan ${weatherState.rainChance}% • ${weatherState.adviceShort}.`,
         });
       } else {
         alerts.push({
@@ -875,18 +885,22 @@ document.addEventListener('DOMContentLoaded', () => {
           (p) => !p.pumpOn && p.moisture < state.minMoistureThreshold
         );
         if (dryPlot) {
-          if (weatherState.loaded && weatherState.rainChance >= 60) {
+          if (weatherState.loaded && weatherState.shouldSkipRain) {
             if (!rainDelayLogged) {
               rainDelayLogged = true;
               state.waterSavedLiters += 120;
               needsImmediateDbSync = true;
+              const rainReason =
+                weatherState.weatherCode >= 61
+                  ? `Sedang ${weatherState.condition}`
+                  : `Prediksi Hujan ${weatherState.rainChance}%`;
               customLog = {
-                title: `Penyiraman Ditunda (Prediksi Hujan ${weatherState.rainChance}%)`,
+                title: `Penyiraman Ditunda (${rainReason})`,
                 subtitle: `${dryPlot.name} (${dryPlot.moisture}%) • Hemat Air`,
                 tag: 'Hemat Air',
                 tone: 'amber',
               };
-              showToast(`Hujan diprediksi (${weatherState.rainChance}%): penyiraman ${dryPlot.name} ditunda.`, 'info');
+              showToast(`${rainReason}: penyiraman ${dryPlot.name} ditunda.`, 'info');
             }
           } else if (state.tankLevelPct > 15) {
             dryPlot.pumpOn = true;
@@ -2510,12 +2524,12 @@ document.addEventListener('DOMContentLoaded', () => {
     if (weatherWindEl) weatherWindEl.textContent = `${w.wind} km/jam`;
 
     if (weatherRainBannerEl && weatherRainTextEl) {
-      weatherRainTextEl.textContent = `${w.rainChance}% - ${w.adviceShort}`;
-      if (w.rainChance >= 60) {
+      weatherRainTextEl.textContent = w.bannerText || `${w.rainChance}% - ${w.adviceShort}`;
+      if (w.bannerTone === 'rain') {
         weatherRainBannerEl.className =
           'mt-3 px-3 py-2 rounded-xl bg-[#EEF6FD] border border-[#DCEBFA] flex items-center justify-between gap-2 text-[12px]';
         weatherRainTextEl.className = 'font-bold text-sky-700';
-      } else if (w.rainChance >= 35) {
+      } else if (w.bannerTone === 'watch') {
         weatherRainBannerEl.className =
           'mt-3 px-3 py-2 rounded-xl bg-[#FEF9EA] border border-[#F8EED0] flex items-center justify-between gap-2 text-[12px]';
         weatherRainTextEl.className = 'font-bold text-amber-700';
@@ -2550,7 +2564,10 @@ document.addEventListener('DOMContentLoaded', () => {
       const data = await res.json();
 
       const current = data.current || {};
-      const decoded = decodeWmoCode(Number(current.weather_code));
+      const weatherCode = Number(current.weather_code ?? 0);
+      const decoded = decodeWmoCode(weatherCode);
+      const isDrizzleNow = weatherCode >= 51 && weatherCode <= 57;
+      const isRainingNow = weatherCode >= 61;
 
       let rainChance = 0;
       if (current.time && Array.isArray(data.hourly?.time) && Array.isArray(data.hourly?.precipitation_probability)) {
@@ -2561,13 +2578,34 @@ document.addEventListener('DOMContentLoaded', () => {
         }
       }
 
+      let shouldSkipRain = false;
+      let bannerTone = 'safe';
       let adviceShort = 'Aman Menyiram';
+      let bannerText = `${rainChance}% - Aman Menyiram`;
       let adviceLong = 'Cuaca cukup cerah dengan peluang hujan rendah. Jadwal penyiraman berjalan normal.';
-      if (rainChance >= 60) {
-        adviceShort = 'Otomatis Tunda Siram';
-        adviceLong = `Peluang hujan saat ini tinggi (${rainChance}%). Sistem otomatis menunda penyiraman untuk menghemat air tandon dan listrik.`;
+
+      if (isRainingNow || rainChance >= 60) {
+        shouldSkipRain = true;
+        bannerTone = 'rain';
+        adviceShort = isRainingNow ? 'Sedang Hujan (Tunda Siram)' : 'Otomatis Tunda Siram';
+        bannerText =
+          isRainingNow && rainChance < 60
+            ? `Sedang ${decoded.label} (${rainChance}%) - Tunda Siram`
+            : `${rainChance}% - Otomatis Tunda Siram`;
+        adviceLong = isRainingNow
+          ? `Saat ini sedang ${decoded.label.toLowerCase()} (peluang hujan per jam ${rainChance}%). Sistem otomatis menunda penyiraman untuk menghemat air tandon dan listrik.`
+          : `Peluang hujan saat ini tinggi (${rainChance}%). Sistem otomatis menunda penyiraman untuk menghemat air tandon dan listrik.`;
+      } else if (isDrizzleNow) {
+        shouldSkipRain = false;
+        bannerTone = 'watch';
+        adviceShort = 'Gerimis Ringan (Pantau)';
+        bannerText = `${rainChance}% - Gerimis (Pantau Siram)`;
+        adviceLong = `Terdeteksi gerimis ringan saat ini dengan peluang hujan ${rainChance}%. Air gerimis biasanya belum cukup membasahi akar, sehingga sistem tetap memantau kelembapan tanah.`;
       } else if (rainChance >= 35) {
+        shouldSkipRain = false;
+        bannerTone = 'watch';
         adviceShort = 'Siaga Hujan';
+        bannerText = `${rainChance}% - Siaga Hujan`;
         adviceLong = `Ada potensi hujan ringan hingga sedang (${rainChance}%). Sistem memantau kelembapan tanah sebelum menyalakan pompa.`;
       }
 
@@ -2590,12 +2628,16 @@ document.addEventListener('DOMContentLoaded', () => {
       const mm = String(now.getMinutes()).padStart(2, '0');
 
       weatherState.loaded = true;
+      weatherState.weatherCode = weatherCode;
       weatherState.temp = Math.round(current.temperature_2m ?? 0);
       weatherState.condition = decoded.label;
       weatherState.iconType = decoded.iconType;
       weatherState.humidity = Math.round(current.relative_humidity_2m ?? 0);
       weatherState.wind = Math.round(current.wind_speed_10m ?? 0);
       weatherState.rainChance = rainChance;
+      weatherState.shouldSkipRain = shouldSkipRain;
+      weatherState.bannerTone = bannerTone;
+      weatherState.bannerText = bannerText;
       weatherState.adviceShort = adviceShort;
       weatherState.adviceLong = adviceLong;
       weatherState.updatedAt = `${hh}:${mm} WIB`;
