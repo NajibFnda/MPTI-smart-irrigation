@@ -3,7 +3,7 @@ const path = require('node:path');
 
 const ROOT = __dirname;
 const PUBLIC_DIR = path.join(ROOT, 'public');
-const FILES = ['index.html', 'login.html', 'styles.css', 'app.js', 'login.js'];
+const FILES = ['index.html', 'login.html', 'styles.css', 'app.js', 'login.js', 'favicon.svg'];
 
 fs.mkdirSync(PUBLIC_DIR, { recursive: true });
 

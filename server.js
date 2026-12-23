@@ -847,6 +847,10 @@ const server = http.createServer(async (req, res) => {
       ? Math.max(0, Math.min(100, Math.round(Number(body.tankLevelPct))))
       : cur.tank_level_pct;
     if (body.refillTank === true) tankLevelPct = 100;
+    const tankCapacityLiters =
+      body.tankCapacityLiters !== undefined && Number.isFinite(Number(body.tankCapacityLiters))
+        ? Math.max(100, Math.min(50000, Math.round(Number(body.tankCapacityLiters))))
+        : Number(cur.tank_capacity_liters ?? 2000);
     const waterUsedLiters = Number.isFinite(Number(body.waterUsedLiters))
       ? Math.max(0, Math.round(Number(body.waterUsedLiters)))
       : cur.water_used_liters;
@@ -857,15 +861,20 @@ const server = http.createServer(async (req, res) => {
       ? Math.max(0, Number(Number(body.energyKwh).toFixed(2)))
       : cur.energy_kwh;
     if (body.resetEnergy === true) energyKwh = 0;
+    const tariffPerKwh =
+      body.tariffPerKwh !== undefined && Number.isFinite(Number(body.tariffPerKwh))
+        ? Math.max(100, Math.min(10000, Math.round(Number(body.tariffPerKwh))))
+        : Number(cur.tariff_per_kwh ?? 1445);
 
     db.prepare(
       `UPDATE user_settings
        SET is_pump_on = ?, pump_mode = ?, min_moisture = ?, max_moisture = ?,
            location_name = ?, latitude = ?, longitude = ?,
-           tank_level_pct = ?, water_used_liters = ?, water_saved_liters = ?, energy_kwh = ?,
+           tank_level_pct = ?, tank_capacity_liters = ?, water_used_liters = ?, water_saved_liters = ?,
+           energy_kwh = ?, tariff_per_kwh = ?,
            updated_at = datetime('now', 'localtime')
        WHERE user_id = ?`
-    ).run(isPumpOn, pumpMode, minMoisture, maxMoisture, locationName, latitude, longitude, tankLevelPct, waterUsedLiters, waterSavedLiters, energyKwh, auth.uid);
+    ).run(isPumpOn, pumpMode, minMoisture, maxMoisture, locationName, latitude, longitude, tankLevelPct, tankCapacityLiters, waterUsedLiters, waterSavedLiters, energyKwh, tariffPerKwh, auth.uid);
 
     if (body.resetSoil === true) {
       const targetMoisture = Number.isFinite(Number(body.resetMoistureValue))
@@ -920,6 +929,13 @@ const server = http.createServer(async (req, res) => {
       addActivityLog(auth.uid, { title: 'Lokasi Cuaca Diperbarui', subtitle: `${locationName} • ${timeLabel}`, tag: 'Cuaca', tone: 'blue' });
     } else if (body.logAction === 'threshold-change') {
       addActivityLog(auth.uid, { title: `Batas Kelembapan Diatur (${minMoisture}%–${maxMoisture}%)`, subtitle: `Sensor Tanah • ${timeLabel}`, tag: 'Pengaturan', tone: 'amber' });
+    } else if (body.logAction === 'system-config') {
+      addActivityLog(auth.uid, {
+        title: 'Kapasitas Tandon & Tarif Listrik Diperbarui',
+        subtitle: `Tandon ${tankCapacityLiters.toLocaleString('id-ID')} L • Rp ${tariffPerKwh.toLocaleString('id-ID')}/kWh • ${timeLabel}`,
+        tag: 'Pengaturan',
+        tone: 'blue',
+      });
     }
 
     return sendJson(res, 200, { ok: true, ...getDashboardSnapshot(auth.uid) });

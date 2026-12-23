@@ -302,8 +302,113 @@ document.addEventListener('DOMContentLoaded', () => {
   let lastNotificationSignature = '';
   let rainDelayLogged = false;
   let simActiveTicks = 0;
+  const triggeredScheduleKeys = new Set();
+
+  /* =========================================================================
+     4b. Crop Moisture Knowledge Base & Custom Confirm Modal
+     ========================================================================= */
+  const CROP_PRESETS = [
+    { match: ['cabai', 'cabe'], label: 'Cabai', min: 60, max: 75, ideal: 68, tip: 'Cabai menyukai tanah lembap merata namun tidak tergenang agar akar tetap sehat.' },
+    { match: ['tomat'], label: 'Tomat', min: 60, max: 80, ideal: 70, tip: 'Tomat butuh kelembapan stabil 60–80% supaya buah tidak pecah dan daun segar.' },
+    { match: ['melon'], label: 'Melon', min: 55, max: 70, ideal: 63, tip: 'Melon optimal di 55–70%; terlalu basah menjelang panen dapat mengurangi kemanisan.' },
+    { match: ['selada', 'sawi', 'bayam', 'kangkung'], label: 'Sayuran Daun', min: 70, max: 85, ideal: 78, tip: 'Sayuran daun berakar dangkal memerlukan kelembapan tinggi sekitar 70–85%.' },
+    { match: ['padi'], label: 'Padi', min: 75, max: 90, ideal: 82, tip: 'Padi membutuhkan pasokan air tinggi (75–90%) terutama pada fase pertumbuhan.' },
+    { match: ['jagung'], label: 'Jagung', min: 55, max: 75, ideal: 65, tip: 'Jagung tumbuh optimal di kelembapan sedang 55–75% dengan drainase baik.' },
+    { match: ['stroberi', 'strawberry'], label: 'Stroberi', min: 65, max: 80, ideal: 72, tip: 'Stroberi sensitif kekeringan; jaga kelembapan stabil di kisaran 65–80%.' },
+    { match: ['bawang'], label: 'Bawang Merah', min: 50, max: 70, ideal: 60, tip: 'Bawang merah menyukai tanah gembur lembap 50–70% tanpa genangan.' },
+    { match: ['timun', 'mentimun'], label: 'Timun', min: 65, max: 80, ideal: 72, tip: 'Timun kaya air dan membutuhkan kelembapan konsisten di rentang 65–80%.' },
+    { match: ['terong'], label: 'Terong', min: 60, max: 75, ideal: 68, tip: 'Terong optimal di kelembapan 60–75% untuk mendukung pembungaan dan buah.' },
+  ];
+
+  function getCropRecommendation(cropName) {
+    const clean = String(cropName || '').trim();
+    const lower = clean.toLowerCase();
+    if (!lower) return null;
+    const found = CROP_PRESETS.find((c) => c.match.some((kw) => lower.includes(kw)));
+    if (found) return found;
+    return {
+      label: clean,
+      min: 50,
+      max: 75,
+      ideal: 65,
+      tip: 'Rentang kelembapan umum tanaman hortikultura berada di 50–75%.',
+    };
+  }
+
+  function getCropMoistureBadge(cropName, moisture) {
+    const rec = getCropRecommendation(cropName);
+    const minVal = rec ? rec.min : state.minMoistureThreshold;
+    const maxVal = rec ? rec.max : state.maxMoistureThreshold;
+    if (moisture < minVal) {
+      return { text: 'Kering', cls: 'bg-rose-50 text-rose-700', textCls: 'text-rose-600', range: `${minVal}–${maxVal}%` };
+    }
+    if (moisture > maxVal) {
+      return { text: 'Basah', cls: 'bg-sky-50 text-sky-700', textCls: 'text-sky-700', range: `${minVal}–${maxVal}%` };
+    }
+    return { text: 'Ideal', cls: 'bg-[#E8F5E9] text-brand-700', textCls: 'text-slate-800', range: `${minVal}–${maxVal}%` };
+  }
+
+  const modalConfirm = document.getElementById('modal-confirm');
+  const modalConfirmTitle = document.getElementById('modal-confirm-title');
+  const modalConfirmMessage = document.getElementById('modal-confirm-message');
+  const modalConfirmIcon = document.getElementById('modal-confirm-icon');
+  const modalConfirmOk = document.getElementById('modal-confirm-ok');
+  const modalConfirmCancel = document.getElementById('modal-confirm-cancel');
+  let confirmResolver = null;
+
+  function closeConfirmModal(result = false) {
+    modalConfirm?.classList.add('hidden');
+    if (confirmResolver) {
+      const resolve = confirmResolver;
+      confirmResolver = null;
+      resolve(result);
+    }
+  }
+
+  function openConfirmModal({
+    title = 'Konfirmasi Aksi',
+    message = 'Apakah Anda yakin ingin melanjutkan?',
+    confirmLabel = 'Lanjutkan',
+    variant = 'warning',
+  } = {}) {
+    if (!modalConfirm) return Promise.resolve(true);
+    if (confirmResolver) closeConfirmModal(false);
+
+    if (modalConfirmTitle) modalConfirmTitle.textContent = title;
+    if (modalConfirmMessage) modalConfirmMessage.textContent = message;
+    if (modalConfirmOk) {
+      modalConfirmOk.textContent = confirmLabel;
+      modalConfirmOk.className =
+        variant === 'danger'
+          ? 'px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition-colors'
+          : variant === 'primary'
+            ? 'px-4 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold transition-colors'
+            : 'px-4 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold transition-colors';
+    }
+    if (modalConfirmIcon) {
+      modalConfirmIcon.className =
+        variant === 'danger'
+          ? 'w-10 h-10 rounded-2xl bg-rose-100 text-rose-700 flex items-center justify-center flex-shrink-0'
+          : variant === 'primary'
+            ? 'w-10 h-10 rounded-2xl bg-brand-100 text-brand-700 flex items-center justify-center flex-shrink-0'
+            : 'w-10 h-10 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center flex-shrink-0';
+    }
+
+    modalConfirm.classList.remove('hidden');
+    modalConfirmOk?.focus();
+    return new Promise((resolve) => {
+      confirmResolver = resolve;
+    });
+  }
+
+  modalConfirmOk?.addEventListener('click', () => closeConfirmModal(true));
+  modalConfirmCancel?.addEventListener('click', () => closeConfirmModal(false));
+  modalConfirm?.addEventListener('click', (e) => {
+    if (e.target === modalConfirm) closeConfirmModal(false);
+  });
 
   // DOM refs: Summary Cards
+  const cardSoilLabel = document.getElementById('card-soil-label');
   const cardSoilValue = document.getElementById('card-soil-value');
   const cardSoilSubtext = document.getElementById('card-soil-subtext');
   const btnResetSoil = document.getElementById('btn-reset-soil');
@@ -337,19 +442,21 @@ document.addEventListener('DOMContentLoaded', () => {
      ========================================================================= */
   function renderSoilSummaryCard() {
     if (!cardSoilValue || state.plots.length === 0) return;
+    const count = state.plots.length;
     const avg = Math.round(
-      state.plots.reduce((sum, p) => sum + Number(p.moisture || 0), 0) / state.plots.length
+      state.plots.reduce((sum, p) => sum + Number(p.moisture || 0), 0) / count
     );
 
     let condition = 'Lembap';
-    let subtext = 'Ideal untuk tanaman';
+    let subtext = `Rata-rata ${count} petak • Ideal untuk tanaman`;
     if (avg < state.minMoistureThreshold) {
       condition = 'Kering';
-      subtext = 'Di bawah batas • Perlu disiram';
+      subtext = `Rata-rata ${count} petak • Di bawah batas, perlu disiram`;
     } else if (avg > state.maxMoistureThreshold + 7) {
       condition = 'Basah';
-      subtext = 'Air melimpah • Tunda siram';
+      subtext = `Rata-rata ${count} petak • Air melimpah, tunda siram`;
     }
+    if (cardSoilLabel) cardSoilLabel.textContent = `Kondisi Tanah (Rata-rata ${count} Petak)`;
     cardSoilValue.textContent = `${condition} (${avg}%)`;
     if (cardSoilSubtext) cardSoilSubtext.textContent = subtext;
   }
@@ -595,7 +702,7 @@ document.addEventListener('DOMContentLoaded', () => {
     plotsTableBody.innerHTML = state.plots
       .map((plot, idx) => {
         const avatarClass = avatarPalette[idx % avatarPalette.length];
-        const moistureColor = plot.moisture < state.minMoistureThreshold ? 'text-rose-600' : plot.moisture < 55 ? 'text-amber-600' : 'text-slate-800';
+        const cropBadge = getCropMoistureBadge(plot.crop, plot.moisture);
         const statusBtn = plot.pumpOn
           ? `<button type="button" data-quick-toggle-plot="${plot.id}" title="Klik untuk mematikan" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[12px] font-semibold bg-[#E8F5E9] hover:bg-brand-100 text-brand-700 transition-colors"><span class="w-1.5 h-1.5 rounded-full bg-brand-600 animate-pulse"></span>Menyiram (ON)</button>`
           : `<button type="button" data-quick-toggle-plot="${plot.id}" title="Klik untuk menyiram" class="inline-flex items-center px-2.5 py-1 rounded-full text-[12px] font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors">Mati (Cukup Air)</button>`;
@@ -608,8 +715,16 @@ document.addEventListener('DOMContentLoaded', () => {
                 <span class="font-bold text-slate-900">${escapeHtml(plot.name)}</span>
               </div>
             </td>
-            <td class="py-3.5 px-3 font-medium text-slate-600">${escapeHtml(plot.crop)}</td>
-            <td class="py-3.5 px-3 font-bold ${moistureColor}">${plot.moisture}%</td>
+            <td class="py-3.5 px-3">
+              <p class="font-semibold text-slate-700">${escapeHtml(plot.crop)}</p>
+              <p class="text-[11px] text-slate-400">Ideal ${cropBadge.range}</p>
+            </td>
+            <td class="py-3.5 px-3">
+              <div class="flex items-center gap-1.5">
+                <span class="font-bold ${cropBadge.textCls}">${plot.moisture}%</span>
+                <span class="px-1.5 py-0.5 rounded-md text-[10.5px] font-bold ${cropBadge.cls}">${cropBadge.text}</span>
+              </div>
+            </td>
             <td class="py-3.5 px-3">${statusBtn}</td>
             <td class="py-3.5 px-3 text-right text-slate-500 text-[12.5px]">${escapeHtml(plot.updated)}</td>
             <td class="py-3.5 pl-3 text-right">
@@ -731,6 +846,14 @@ document.addEventListener('DOMContentLoaded', () => {
       showToast('Minimal harus tersisa 1 petak lahan.', 'error');
       return;
     }
+    const okConfirm = await openConfirmModal({
+      title: `Hapus ${target.name}?`,
+      message: `Petak "${target.name}" (${target.crop}) akan dihapus permanen dari daftar lahan Anda.`,
+      confirmLabel: 'Ya, Hapus Petak',
+      variant: 'danger',
+    });
+    if (!okConfirm) return;
+
     try {
       const { ok, data } = await apiRequest('/api/plots', {
         method: 'DELETE',
@@ -748,9 +871,13 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   async function handleResetSoil() {
-    if (!window.confirm('Reset kelembapan semua petak ke 65% (normal) dan hentikan penyiraman aktif?')) {
-      return;
-    }
+    const okConfirm = await openConfirmModal({
+      title: 'Reset Kelembapan Tanah?',
+      message: 'Kelembapan seluruh petak akan dikembalikan ke 65% (normal) dan penyiraman yang aktif akan dihentikan.',
+      confirmLabel: 'Ya, Reset ke 65%',
+      variant: 'primary',
+    });
+    if (!okConfirm) return;
     rainDelayLogged = false;
     simActiveTicks = 0;
     await persistSettings(
@@ -764,12 +891,85 @@ document.addEventListener('DOMContentLoaded', () => {
       showToast('Pemakaian listrik sudah 0,0 kWh (Rp 0).', 'info');
       return;
     }
-    if (!window.confirm('Reset pemakaian listrik menjadi 0,0 kWh (Rp 0)?')) {
-      return;
-    }
+    const okConfirm = await openConfirmModal({
+      title: 'Reset Pemakaian Listrik?',
+      message: 'Akumulasi pemakaian listrik bulan ini akan dikembalikan menjadi 0,0 kWh (Rp 0).',
+      confirmLabel: 'Ya, Reset ke 0 kWh',
+      variant: 'warning',
+    });
+    if (!okConfirm) return;
     await persistSettings(
       { resetEnergy: true },
       'Pemakaian listrik berhasil direset ke 0,0 kWh (Rp 0).'
+    );
+  }
+
+  function getCurrentWibDateAndHm() {
+    const now = new Date();
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Jakarta',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    }).formatToParts(now);
+    const map = Object.fromEntries(parts.map((p) => [p.type, p.value]));
+    return {
+      dateStr: `${map.year}-${map.month}-${map.day}`,
+      hm: `${map.hour}:${map.minute}`,
+    };
+  }
+
+  async function executeSchedule(schedule, { manualTest = false } = {}) {
+    if (!schedule) return;
+    if (schedule.skipOnRain && weatherState.loaded && weatherState.shouldSkipRain) {
+      state.waterSavedLiters += 120;
+      await persistSettings(
+        {
+          waterSavedLiters: state.waterSavedLiters,
+          customLog: {
+            title: `Jadwal Ditunda (${schedule.label} - Hujan)`,
+            subtitle: `${schedule.plotTarget} • ${schedule.timeWib} WIB • Hemat Air`,
+            tag: 'Hemat Air',
+            tone: 'amber',
+          },
+        },
+        `Jadwal "${schedule.label}" ditunda otomatis karena cuaca hujan/peluang hujan tinggi.`
+      );
+      return;
+    }
+
+    if (state.tankLevelPct <= 10) {
+      showToast('Air tandon menipis! Isi tandon terlebih dahulu sebelum menjalankan jadwal.', 'error');
+      return;
+    }
+
+    const targetName = String(schedule.plotTarget || 'Semua Petak').trim().toLowerCase();
+    const matchedIds =
+      targetName === 'semua petak'
+        ? state.plots.map((p) => p.id)
+        : state.plots.filter((p) => p.name.toLowerCase() === targetName).map((p) => p.id);
+    const activeIds = matchedIds.length > 0 ? matchedIds : state.plots.map((p) => p.id);
+
+    const plotUpdates = state.plots.map((p) => ({
+      id: p.id,
+      moisture: p.moisture,
+      pumpOn: activeIds.includes(p.id) ? true : p.pumpOn,
+    }));
+
+    await persistSettings(
+      {
+        plotUpdates,
+        customLog: {
+          title: `${manualTest ? 'Uji Jadwal Dimulai' : 'Jadwal Siram Dimulai'}: ${schedule.label}`,
+          subtitle: `${schedule.plotTarget} • ${schedule.timeWib} WIB (${schedule.durationMin} mnt)`,
+          tag: 'Terjadwal',
+          tone: 'blue',
+        },
+      },
+      `Jadwal "${schedule.label}" dijalankan untuk ${schedule.plotTarget}.`
     );
   }
 
@@ -917,6 +1117,18 @@ document.addEventListener('DOMContentLoaded', () => {
         }
       }
 
+      // Automatic daily schedule execution when current WIB HH:MM matches an enabled schedule
+      if (state.schedules.length > 0) {
+        const { dateStr, hm } = getCurrentWibDateAndHm();
+        for (const sc of state.schedules) {
+          if (!sc.enabled || sc.timeWib !== hm) continue;
+          const trigKey = `${dateStr}_${sc.id}_${sc.timeWib}`;
+          if (triggeredScheduleKeys.has(trigKey)) continue;
+          triggeredScheduleKeys.add(trigKey);
+          await executeSchedule(sc, { manualTest: false });
+        }
+      }
+
       // Update today's point in local chart history so graph reflects live moisture immediately
       if (stateChangedLocally && state.moistureHistory.length > 0 && state.plots.length > 0) {
         const lastIdx = state.moistureHistory.length - 1;
@@ -931,7 +1143,12 @@ document.addEventListener('DOMContentLoaded', () => {
         renderPlotsTable();
         renderMoistureChart();
         renderNotifications();
-        if (currentNav !== 'dashboard' && currentNav !== 'pengaturan-alat' && currentNav !== 'admin') {
+        if (
+          currentNav !== 'dashboard' &&
+          currentNav !== 'pengaturan-alat' &&
+          currentNav !== 'admin' &&
+          document.activeElement?.id !== 'report-log-search'
+        ) {
           renderSecondaryView(currentNav);
         }
       }
@@ -969,6 +1186,36 @@ document.addEventListener('DOMContentLoaded', () => {
   const plotInputCrop = document.getElementById('plot-input-crop');
   const plotInputMoisture = document.getElementById('plot-input-moisture');
   const plotMoistureVal = document.getElementById('plot-moisture-val');
+  const plotCropRecBox = document.getElementById('plot-crop-recommendation');
+  const plotCropRecTitle = document.getElementById('plot-crop-rec-title');
+  const plotCropRecDesc = document.getElementById('plot-crop-rec-desc');
+  const btnApplyCropIdeal = document.getElementById('btn-apply-crop-ideal');
+  const cropPresetButtons = document.querySelectorAll('[data-crop-preset]');
+  let currentCropIdealValue = 65;
+
+  function updatePlotCropRecommendation() {
+    const cropVal = plotInputCrop?.value.trim() || '';
+    const rec = getCropRecommendation(cropVal);
+    if (!rec || !plotCropRecBox) {
+      plotCropRecBox?.classList.add('hidden');
+      return;
+    }
+    currentCropIdealValue = rec.ideal;
+    if (plotCropRecTitle) {
+      plotCropRecTitle.textContent = `${rec.label} — Ideal ${rec.min}%–${rec.max}%`;
+    }
+    if (plotCropRecDesc) {
+      plotCropRecDesc.textContent = rec.tip;
+    }
+    plotCropRecBox.classList.remove('hidden');
+
+    cropPresetButtons.forEach((btn) => {
+      const isActive = btn.getAttribute('data-crop-preset')?.toLowerCase() === cropVal.toLowerCase();
+      btn.className = isActive
+        ? 'px-2.5 py-1 rounded-full text-[11px] font-bold bg-brand-600 text-white transition-colors'
+        : 'px-2.5 py-1 rounded-full text-[11px] font-semibold bg-slate-100 hover:bg-brand-100 hover:text-brand-700 text-slate-600 transition-colors';
+    });
+  }
 
   function openPlotModal(plot = null) {
     if (!modalPlot) return;
@@ -987,6 +1234,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if (plotInputMoisture) plotInputMoisture.value = '65';
       if (plotMoistureVal) plotMoistureVal.textContent = '65%';
     }
+    updatePlotCropRecommendation();
     modalPlot.classList.remove('hidden');
     plotInputName?.focus();
   }
@@ -997,6 +1245,21 @@ document.addEventListener('DOMContentLoaded', () => {
 
   plotInputMoisture?.addEventListener('input', () => {
     if (plotMoistureVal) plotMoistureVal.textContent = `${plotInputMoisture.value}%`;
+  });
+
+  plotInputCrop?.addEventListener('input', updatePlotCropRecommendation);
+
+  cropPresetButtons.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const preset = btn.getAttribute('data-crop-preset') || '';
+      if (plotInputCrop) plotInputCrop.value = preset;
+      updatePlotCropRecommendation();
+    });
+  });
+
+  btnApplyCropIdeal?.addEventListener('click', () => {
+    if (plotInputMoisture) plotInputMoisture.value = String(currentCropIdealValue);
+    if (plotMoistureVal) plotMoistureVal.textContent = `${currentCropIdealValue}%`;
   });
 
   btnOpenAddPlot?.addEventListener('click', () => openPlotModal(null));
@@ -1131,6 +1394,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
+      if (modalConfirm && !modalConfirm.classList.contains('hidden')) closeConfirmModal(false);
       if (sidebar?.classList.contains('is-open')) setSidebarOpen(false);
       if (modalPlot && !modalPlot.classList.contains('hidden')) closePlotModal();
       if (modalLocation && !modalLocation.classList.contains('hidden')) closeLocationModal();
@@ -1138,7 +1402,7 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   /* =========================================================================
-     9. Dynamic Dual-Line SVG Chart (Real 14-Day DB History + Real Plot Names)
+     9. Dynamic Dual-Line SVG Chart (Real 14-Day DB History + Plot Picker)
      ========================================================================= */
   const chartSvg = document.getElementById('moisture-chart-svg');
   const chartContainer = document.getElementById('moisture-chart-container');
@@ -1150,10 +1414,46 @@ document.addEventListener('DOMContentLoaded', () => {
   const tooltipLabelB = document.getElementById('tooltip-label-b');
   const chartLegendA = document.getElementById('chart-legend-a');
   const chartLegendB = document.getElementById('chart-legend-b');
+  const chartPlotASelect = document.getElementById('chart-plot-a-select');
+  const chartPlotBSelect = document.getElementById('chart-plot-b-select');
   const chartRangeSelect = document.getElementById('chart-range-select');
 
   let activeChartRange = 'this-week';
   let activePointIndex = 6; // Highlight today by default
+  let selectedPlotAId = null;
+  let selectedPlotBId = null;
+
+  function syncChartPlotSelectors() {
+    if (!state.plots.length) return;
+    const plotIds = state.plots.map((p) => Number(p.id));
+    if (!plotIds.includes(Number(selectedPlotAId))) {
+      selectedPlotAId = plotIds[0];
+    }
+    if (!plotIds.includes(Number(selectedPlotBId))) {
+      selectedPlotBId = plotIds.length > 1 ? plotIds[1] : plotIds[0];
+    }
+
+    const optionsHtml = state.plots
+      .map((p) => `<option value="${p.id}">${escapeHtml(p.name)}</option>`)
+      .join('');
+    if (chartPlotASelect) {
+      chartPlotASelect.innerHTML = optionsHtml;
+      chartPlotASelect.value = String(selectedPlotAId);
+    }
+    if (chartPlotBSelect) {
+      chartPlotBSelect.innerHTML = optionsHtml;
+      chartPlotBSelect.value = String(selectedPlotBId);
+    }
+  }
+
+  chartPlotASelect?.addEventListener('change', (e) => {
+    selectedPlotAId = Number(e.target.value);
+    renderMoistureChart();
+  });
+  chartPlotBSelect?.addEventListener('change', (e) => {
+    selectedPlotBId = Number(e.target.value);
+    renderMoistureChart();
+  });
 
   function formatChartDay(dateStr) {
     const days = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
@@ -1166,19 +1466,43 @@ document.addEventListener('DOMContentLoaded', () => {
     };
   }
 
+  function derivePlotPointValue(plot, plotIdx, item, dayIdx, totalDays, fallbackKey) {
+    const baseVal = Number(item[fallbackKey] ?? 65);
+    const isTodayPoint = activeChartRange === 'this-week' && dayIdx === totalDays - 1;
+    if (!plot) return baseVal;
+    if (isTodayPoint) return Number(plot.moisture ?? baseVal);
+    if (plotIdx === 0) return Number(item.seriesA ?? baseVal);
+    if (plotIdx === 1) return Number(item.seriesB ?? baseVal);
+    // For 3rd+ plots, anchor smoothly to the plot's current moisture with deterministic daily variation
+    const currentHistRef = Number(state.moistureHistory[state.moistureHistory.length - 1]?.seriesA ?? 65);
+    const delta = Number(plot.moisture ?? 65) - currentHistRef;
+    const wave = (((plot.id * 7 + dayIdx * 5) % 9) - 4);
+    return Math.max(15, Math.min(95, Math.round(Number(item.seriesA ?? baseVal) + delta + wave)));
+  }
+
   function getActiveChartPoints() {
+    syncChartPlotSelectors();
+    const plotAIdx = Math.max(0, state.plots.findIndex((p) => Number(p.id) === Number(selectedPlotAId)));
+    const plotBIdx = Math.max(0, state.plots.findIndex((p) => Number(p.id) === Number(selectedPlotBId)));
+    const plotA = state.plots[plotAIdx] || state.plots[0] || null;
+    const plotB = state.plots[plotBIdx] || state.plots[1] || plotA;
+
     const hist = state.moistureHistory;
-    if (hist.length >= 14) {
-      const slice = activeChartRange === 'last-week' ? hist.slice(0, 7) : hist.slice(-7);
-      return slice.map((item) => {
+    const slice = hist.length >= 14
+      ? activeChartRange === 'last-week'
+        ? hist.slice(0, 7)
+        : hist.slice(-7)
+      : hist;
+
+    if (slice.length > 0) {
+      return slice.map((item, idx) => {
         const f = formatChartDay(item.dayDate);
-        return { day: f.short, fullDay: f.full, utara: item.seriesA, selatan: item.seriesB };
-      });
-    }
-    if (hist.length > 0) {
-      return hist.map((item) => {
-        const f = formatChartDay(item.dayDate);
-        return { day: f.short, fullDay: f.full, utara: item.seriesA, selatan: item.seriesB };
+        return {
+          day: f.short,
+          fullDay: f.full,
+          utara: derivePlotPointValue(plotA, plotAIdx, item, idx, slice.length, 'seriesA'),
+          selatan: derivePlotPointValue(plotB, plotBIdx, item, idx, slice.length, 'seriesB'),
+        };
       });
     }
     return [
@@ -1217,12 +1541,14 @@ document.addEventListener('DOMContentLoaded', () => {
     const data = getActiveChartPoints();
     if (activePointIndex >= data.length) activePointIndex = data.length - 1;
 
-    const plotAName = state.plots[0]?.name || 'Petak Utara';
-    const plotBName = state.plots[1]?.name || 'Petak Selatan';
+    const plotA = state.plots.find((p) => Number(p.id) === Number(selectedPlotAId)) || state.plots[0];
+    const plotB = state.plots.find((p) => Number(p.id) === Number(selectedPlotBId)) || state.plots[1] || plotA;
+    const plotAName = plotA?.name || 'Petak Utara';
+    const plotBName = plotB?.name || 'Petak Selatan';
     if (chartLegendA) chartLegendA.textContent = plotAName;
     if (chartLegendB) chartLegendB.textContent = plotBName;
-    if (tooltipLabelA) tooltipLabelA.textContent = plotAName.split(' ').slice(-1)[0];
-    if (tooltipLabelB) tooltipLabelB.textContent = plotBName.split(' ').slice(-1)[0];
+    if (tooltipLabelA) tooltipLabelA.textContent = plotAName;
+    if (tooltipLabelB) tooltipLabelB.textContent = plotBName;
 
     const measuredWidth = chartContainer?.clientWidth || 700;
     const width = Math.max(320, measuredWidth);
@@ -1590,7 +1916,13 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   async function deleteAdminUser(userId, fullName) {
-    if (!window.confirm(`Hapus akun "${fullName}" beserta seluruh data lahannya? Tindakan ini tidak dapat dibatalkan.`)) {
+    const okConfirm = await openConfirmModal({
+      title: `Hapus Akun ${fullName}?`,
+      message: `Akun "${fullName}" beserta seluruh petak lahan, jadwal, dan riwayat aktivitasnya akan dihapus permanen.`,
+      confirmLabel: 'Ya, Hapus Akun',
+      variant: 'danger',
+    });
+    if (!okConfirm) {
       return;
     }
     try {
@@ -1801,24 +2133,28 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (section === 'petak-lahan') {
       const cardsHtml = state.plots
-        .map(
-          (plot) => `
+        .map((plot) => {
+          const badge = getCropMoistureBadge(plot.crop, plot.moisture);
+          return `
           <div class="bg-white rounded-2xl border border-[#EEF2EF] p-5 shadow-sm flex flex-col justify-between gap-4">
             <div class="flex items-center justify-between gap-2">
               <div class="flex items-center gap-3 min-w-0">
                 <span class="w-10 h-10 rounded-full bg-brand-100 text-brand-700 font-bold text-sm flex items-center justify-center flex-shrink-0">${escapeHtml(plot.code)}</span>
                 <div class="min-w-0">
                   <h3 class="font-bold text-slate-900 truncate">${escapeHtml(plot.name)}</h3>
-                  <p class="text-xs text-slate-500 truncate">Tanaman: ${escapeHtml(plot.crop)}</p>
+                  <p class="text-xs text-slate-500 truncate">${escapeHtml(plot.crop)} • Ideal ${badge.range}</p>
                 </div>
               </div>
               <span class="px-2.5 py-1 rounded-full text-xs font-semibold flex-shrink-0 ${plot.pumpOn ? 'bg-brand-100 text-brand-700' : 'bg-slate-100 text-slate-600'}">
                 ${plot.pumpOn ? 'Menyiram (ON)' : 'Mati (Cukup Air)'}
               </span>
             </div>
-            <div class="p-3.5 rounded-xl bg-[#F6F8F7] flex items-center justify-between">
-              <span class="text-xs font-medium text-slate-600">Kelembapan Tanah</span>
-              <span class="text-lg font-extrabold text-slate-900">${plot.moisture}%</span>
+            <div class="p-3.5 rounded-xl bg-[#F6F8F7] flex items-center justify-between gap-2">
+              <div>
+                <span class="text-xs font-medium text-slate-600 block">Kelembapan Tanah</span>
+                <span class="inline-flex mt-1 px-2 py-0.5 rounded-md text-[10.5px] font-bold ${badge.cls}">${badge.text} (Target ${badge.range})</span>
+              </div>
+              <span class="text-xl font-extrabold ${badge.textCls}">${plot.moisture}%</span>
             </div>
             <div class="flex gap-2">
               <button type="button" data-toggle-plot="${plot.id}" class="flex-1 py-2.5 rounded-xl text-sm font-semibold transition-colors ${
@@ -1831,10 +2167,13 @@ document.addEventListener('DOMContentLoaded', () => {
               <button type="button" data-sub-edit-plot="${plot.id}" class="px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50">
                 Edit
               </button>
+              <button type="button" data-sub-delete-plot="${plot.id}" class="px-3 py-2.5 rounded-xl border border-rose-200 text-xs font-bold text-rose-600 hover:bg-rose-50">
+                Hapus
+              </button>
             </div>
           </div>
-        `
-        )
+        `;
+        })
         .join('');
 
       secondaryBody.innerHTML = `
@@ -1855,6 +2194,9 @@ document.addEventListener('DOMContentLoaded', () => {
           if (plot) openPlotModal(plot);
         });
       });
+      secondaryBody.querySelectorAll('[data-sub-delete-plot]').forEach((btn) => {
+        btn.addEventListener('click', () => deletePlotById(Number(btn.getAttribute('data-sub-delete-plot'))));
+      });
     } else if (section === 'kontrol-irigasi') {
       const isOn = state.isPumpOn;
       const isAuto = state.pumpMode === 'otomatis';
@@ -1871,11 +2213,14 @@ document.addEventListener('DOMContentLoaded', () => {
                 <p class="text-sm font-bold text-slate-900">${escapeHtml(sc.label)} <span class="text-brand-700 font-extrabold ml-1">${escapeHtml(sc.timeWib)} WIB</span></p>
                 <p class="text-xs text-slate-500 mt-0.5">${escapeHtml(sc.plotTarget)} • ${sc.durationMin} menit ${sc.skipOnRain ? '• Tunda saat hujan' : ''}</p>
               </div>
-              <div class="flex items-center gap-2">
+              <div class="flex flex-wrap items-center gap-2">
+                <button type="button" data-run-schedule="${sc.id}" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-[#EEF6FD] text-sky-700 hover:bg-sky-100 border border-[#DCEBFA] transition-colors">
+                  Jalankan
+                </button>
                 <button type="button" data-toggle-schedule="${sc.id}" data-next-enabled="${!sc.enabled}" class="px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${sc.enabled ? 'bg-brand-100 text-brand-700 hover:bg-brand-200' : 'bg-slate-200 text-slate-600 hover:bg-slate-300'}">
                   ${sc.enabled ? 'Aktif' : 'Nonaktif'}
                 </button>
-                <button type="button" data-delete-schedule="${sc.id}" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-rose-600 hover:bg-rose-50">Hapus</button>
+                <button type="button" data-delete-schedule="${sc.id}" data-schedule-label="${escapeHtml(sc.label)}" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-rose-600 hover:bg-rose-50">Hapus</button>
               </div>
             </div>
           `
@@ -2009,6 +2354,14 @@ document.addEventListener('DOMContentLoaded', () => {
         showToast(`Jadwal "${label}" berhasil ditambahkan.`);
       });
 
+      secondaryBody.querySelectorAll('[data-run-schedule]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const id = Number(btn.getAttribute('data-run-schedule'));
+          const sc = state.schedules.find((item) => item.id === id);
+          if (sc) await executeSchedule(sc, { manualTest: true });
+        });
+      });
+
       secondaryBody.querySelectorAll('[data-toggle-schedule]').forEach((btn) => {
         btn.addEventListener('click', async () => {
           const id = Number(btn.getAttribute('data-toggle-schedule'));
@@ -2027,6 +2380,14 @@ document.addEventListener('DOMContentLoaded', () => {
       secondaryBody.querySelectorAll('[data-delete-schedule]').forEach((btn) => {
         btn.addEventListener('click', async () => {
           const id = Number(btn.getAttribute('data-delete-schedule'));
+          const schedLabel = btn.getAttribute('data-schedule-label') || 'jadwal ini';
+          const okConfirm = await openConfirmModal({
+            title: `Hapus Jadwal "${schedLabel}"?`,
+            message: 'Jadwal penyiraman harian ini akan dihapus dari database.',
+            confirmLabel: 'Ya, Hapus Jadwal',
+            variant: 'danger',
+          });
+          if (!okConfirm) return;
           const { ok, data } = await apiRequest('/api/schedules', {
             method: 'DELETE',
             body: JSON.stringify({ id }),
@@ -2078,21 +2439,62 @@ document.addEventListener('DOMContentLoaded', () => {
       document.getElementById('sub-change-location-btn')?.addEventListener('click', openLocationModal);
     } else if (section === 'laporan') {
       const estCost = Math.round(state.energyKwh * state.tariffPerKwh);
-      const logsRowsHtml = state.activities
-        .map(
-          (a) => `
-          <tr class="border-b border-slate-100 last:border-0">
-            <td class="py-3 pr-4 font-bold text-slate-800">${escapeHtml(a.title)}</td>
-            <td class="py-3 px-3 text-slate-500">${escapeHtml(a.subtitle)}</td>
-            <td class="py-3 pl-3 text-right">
-              <span class="inline-flex px-2.5 py-1 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-700">${escapeHtml(a.tag)}</span>
-            </td>
-          </tr>
-        `
-        )
+      const tankLiters = Math.round((state.tankLevelPct / 100) * state.tankCapacityLiters);
+      const printedAt = new Intl.DateTimeFormat('id-ID', {
+        dateStyle: 'full',
+        timeStyle: 'short',
+      }).format(new Date());
+
+      const buildLogRows = (items) => {
+        if (!items.length) {
+          return '<tr><td colspan="3" class="py-6 text-center text-slate-400">Tidak ada riwayat yang cocok.</td></tr>';
+        }
+        return items
+          .map(
+            (a) => `
+            <tr class="border-b border-slate-100 last:border-0">
+              <td class="py-3 pr-4 font-bold text-slate-800">${escapeHtml(a.title)}</td>
+              <td class="py-3 px-3 text-slate-500">${escapeHtml(a.subtitle)}</td>
+              <td class="py-3 pl-3 text-right">
+                <span class="inline-flex px-2.5 py-1 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-700">${escapeHtml(a.tag)}</span>
+              </td>
+            </tr>
+          `
+          )
+          .join('');
+      };
+
+      const plotSummaryRows = state.plots
+        .map((p) => {
+          const b = getCropMoistureBadge(p.crop, p.moisture);
+          return `
+            <tr class="border-b border-slate-100 last:border-0">
+              <td class="py-2 pr-3 font-bold text-slate-800">${escapeHtml(p.name)}</td>
+              <td class="py-2 px-3 text-slate-600">${escapeHtml(p.crop)} (Ideal ${b.range})</td>
+              <td class="py-2 px-3 font-bold">${p.moisture}% (${b.text})</td>
+              <td class="py-2 pl-3 text-right">${p.pumpOn ? 'Menyiram (ON)' : 'Mati'}</td>
+            </tr>
+          `;
+        })
         .join('');
 
       secondaryBody.innerHTML = `
+        <!-- Formal Header (Visible only when Printing / Save as PDF) -->
+        <div class="print-only hidden md:col-span-2 lg:col-span-3 pb-4 mb-2 border-b-2 border-brand-600">
+          <div class="flex items-start justify-between gap-4">
+            <div>
+              <p class="text-xs font-bold uppercase tracking-wider text-brand-700">Laporan Pemantauan Irigasi Cerdas</p>
+              <h2 class="text-xl font-extrabold text-slate-900 mt-0.5">${escapeHtml(activeUser.farmName || 'Lahan Pertanian')}</h2>
+              <p class="text-xs text-slate-600 mt-1">Pemilik: <strong>${escapeHtml(activeUser.fullName)}</strong> • Lokasi Cuaca: ${escapeHtml(state.locationName)}</p>
+            </div>
+            <div class="text-right text-xs text-slate-500">
+              <p>Dicetak pada:</p>
+              <p class="font-bold text-slate-800">${escapeHtml(printedAt)}</p>
+              <p class="mt-0.5">Tandon: ${state.tankLevelPct}% (${tankLiters.toLocaleString('id-ID')} / ${state.tankCapacityLiters.toLocaleString('id-ID')} L)</p>
+            </div>
+          </div>
+        </div>
+
         <div class="bg-[#EFF8F1] rounded-2xl border border-[#E1EFE4] p-6">
           <p class="text-xs font-semibold text-brand-700">Air Dihemat (Tunda Hujan)</p>
           <p class="text-2xl font-extrabold text-slate-900 mt-1">${state.waterSavedLiters.toLocaleString('id-ID')} Liter</p>
@@ -2103,17 +2505,44 @@ document.addEventListener('DOMContentLoaded', () => {
           <p class="text-2xl font-extrabold text-slate-900 mt-1">${formatRupiah(estCost)}</p>
           <p class="text-xs text-slate-600 mt-2">Pemakaian tercatat: <strong>${formatDecimalId(state.energyKwh, 1)} kWh</strong> (${formatRupiah(state.tariffPerKwh)}/kWh).</p>
         </div>
-        <div class="bg-white rounded-2xl border border-[#EEF2EF] p-6 flex flex-col justify-between">
+        <div class="no-print bg-white rounded-2xl border border-[#EEF2EF] p-6 flex flex-col justify-between">
           <div>
-            <h3 class="font-bold text-slate-900">Unduh Catatan Lengkap</h3>
-            <p class="text-xs text-slate-500 mt-1">Ekspor seluruh petak, jadwal, pemakaian air/listrik, dan ${state.activities.length} riwayat aktivitas ke CSV.</p>
+            <h3 class="font-bold text-slate-900">Ekspor &amp; Cetak Laporan</h3>
+            <p class="text-xs text-slate-500 mt-1">Unduh CSV untuk Excel atau cetak rapi menjadi PDF (${state.activities.length} riwayat).</p>
           </div>
-          <button type="button" id="sub-download-csv" class="mt-4 w-full py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold">Unduh File Laporan (CSV)</button>
+          <div class="mt-4 grid grid-cols-2 gap-2">
+            <button type="button" id="sub-download-csv" class="py-2.5 px-3 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold transition-colors">Unduh CSV</button>
+            <button type="button" id="sub-print-pdf" class="py-2.5 px-3 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-xs font-bold transition-colors">Cetak / PDF</button>
+          </div>
+        </div>
+
+        <!-- Ringkasan Petak Lahan (Included cleanly in PDF print) -->
+        <div class="bg-white rounded-2xl border border-[#EEF2EF] p-6 md:col-span-2 lg:col-span-3">
+          <h3 class="font-bold text-slate-900 text-base mb-3">Ringkasan Kondisi Petak Lahan (${state.plots.length} Petak)</h3>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs min-w-[480px]">
+              <thead>
+                <tr class="border-b border-slate-100 text-[11px] uppercase text-slate-400">
+                  <th class="pb-2 pr-3">PETAK</th>
+                  <th class="pb-2 px-3">TANAMAN</th>
+                  <th class="pb-2 px-3">KELEMBAPAN</th>
+                  <th class="pb-2 pl-3 text-right">POMPA</th>
+                </tr>
+              </thead>
+              <tbody>${plotSummaryRows}</tbody>
+            </table>
+          </div>
         </div>
 
         <div class="bg-white rounded-2xl border border-[#EEF2EF] p-6 md:col-span-2 lg:col-span-3">
-          <div class="flex items-center justify-between mb-4">
+          <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
             <h3 class="font-bold text-slate-900 text-base">Riwayat Aktivitas Lengkap (${state.activities.length} Catatan)</h3>
+            <input
+              type="search"
+              id="report-log-search"
+              placeholder="Cari riwayat aktivitas..."
+              class="no-print h-9 w-full sm:w-64 px-3 rounded-xl border border-slate-200 bg-slate-50 text-xs font-medium focus:bg-white focus:border-brand-600 focus:outline-none"
+            >
           </div>
           <div class="overflow-x-auto">
             <table class="w-full text-left text-xs min-w-[520px]">
@@ -2124,47 +2553,102 @@ document.addEventListener('DOMContentLoaded', () => {
                   <th class="pb-2.5 pl-3 text-right">LABEL</th>
                 </tr>
               </thead>
-              <tbody>${logsRowsHtml}</tbody>
+              <tbody id="report-logs-tbody">${buildLogRows(state.activities)}</tbody>
             </table>
           </div>
         </div>
       `;
       document.getElementById('sub-download-csv')?.addEventListener('click', downloadCsvReport);
+      document.getElementById('sub-print-pdf')?.addEventListener('click', () => window.print());
+      document.getElementById('report-log-search')?.addEventListener('input', (e) => {
+        const q = e.target.value.trim().toLowerCase();
+        const filteredLogs = !q
+          ? state.activities
+          : state.activities.filter((a) =>
+              `${a.title} ${a.subtitle} ${a.tag}`.toLowerCase().includes(q)
+            );
+        const tbody = document.getElementById('report-logs-tbody');
+        if (tbody) tbody.innerHTML = buildLogRows(filteredLogs);
+      });
     } else if (section === 'pengaturan-alat') {
+      const plnPresets = [
+        { label: '900 VA Subsidi (Rp 605)', val: 605 },
+        { label: '900 VA Non-Sub (Rp 1.352)', val: 1352 },
+        { label: '1300/2200 VA (Rp 1.445)', val: 1445 },
+        { label: '3500+ VA (Rp 1.700)', val: 1700 },
+      ];
+
       secondaryBody.innerHTML = `
-        <div class="bg-white rounded-2xl border border-[#EEF2EF] p-6 space-y-4 md:col-span-2">
-          <h3 class="font-bold text-slate-900 text-base">Edit Profil &amp; Ganti Kata Sandi</h3>
-          <form id="form-edit-profile" class="space-y-4">
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label for="prof-fullname" class="block text-xs font-bold text-slate-700 mb-1.5">Nama Lengkap</label>
-                <input type="text" id="prof-fullname" required value="${escapeHtml(activeUser.fullName)}" class="w-full h-11 px-3.5 rounded-xl border border-slate-200 bg-slate-50 text-sm font-medium focus:bg-white focus:border-brand-600 focus:outline-none">
-              </div>
-              <div>
-                <label for="prof-farmname" class="block text-xs font-bold text-slate-700 mb-1.5">Nama Lahan / Kebun</label>
-                <input type="text" id="prof-farmname" value="${escapeHtml(activeUser.farmName || '')}" class="w-full h-11 px-3.5 rounded-xl border border-slate-200 bg-slate-50 text-sm font-medium focus:bg-white focus:border-brand-600 focus:outline-none">
-              </div>
-            </div>
-            <div class="pt-3 border-t border-slate-100">
-              <p class="text-xs font-semibold text-slate-500 mb-3">Ganti Kata Sandi (Opsional — kosongkan jika tidak ingin mengubah)</p>
+        <div class="md:col-span-2 space-y-5">
+          <div class="bg-white rounded-2xl border border-[#EEF2EF] p-6 space-y-4">
+            <h3 class="font-bold text-slate-900 text-base">Edit Profil &amp; Ganti Kata Sandi</h3>
+            <form id="form-edit-profile" class="space-y-4">
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label for="prof-cur-pass" class="block text-xs font-bold text-slate-700 mb-1.5">Kata Sandi Saat Ini</label>
-                  <input type="password" id="prof-cur-pass" placeholder="Masukkan sandi lama" class="w-full h-11 px-3.5 rounded-xl border border-slate-200 bg-slate-50 text-sm font-medium focus:bg-white focus:border-brand-600 focus:outline-none">
+                  <label for="prof-fullname" class="block text-xs font-bold text-slate-700 mb-1.5">Nama Lengkap</label>
+                  <input type="text" id="prof-fullname" required value="${escapeHtml(activeUser.fullName)}" class="w-full h-11 px-3.5 rounded-xl border border-slate-200 bg-slate-50 text-sm font-medium focus:bg-white focus:border-brand-600 focus:outline-none">
                 </div>
                 <div>
-                  <label for="prof-new-pass" class="block text-xs font-bold text-slate-700 mb-1.5">Kata Sandi Baru</label>
-                  <input type="password" id="prof-new-pass" placeholder="Minimal 6 karakter" class="w-full h-11 px-3.5 rounded-xl border border-slate-200 bg-slate-50 text-sm font-medium focus:bg-white focus:border-brand-600 focus:outline-none">
+                  <label for="prof-farmname" class="block text-xs font-bold text-slate-700 mb-1.5">Nama Lahan / Kebun</label>
+                  <input type="text" id="prof-farmname" value="${escapeHtml(activeUser.farmName || '')}" class="w-full h-11 px-3.5 rounded-xl border border-slate-200 bg-slate-50 text-sm font-medium focus:bg-white focus:border-brand-600 focus:outline-none">
                 </div>
               </div>
+              <div class="pt-3 border-t border-slate-100">
+                <p class="text-xs font-semibold text-slate-500 mb-3">Ganti Kata Sandi (Opsional — kosongkan jika tidak ingin mengubah)</p>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label for="prof-cur-pass" class="block text-xs font-bold text-slate-700 mb-1.5">Kata Sandi Saat Ini</label>
+                    <input type="password" id="prof-cur-pass" placeholder="Masukkan sandi lama" class="w-full h-11 px-3.5 rounded-xl border border-slate-200 bg-slate-50 text-sm font-medium focus:bg-white focus:border-brand-600 focus:outline-none">
+                  </div>
+                  <div>
+                    <label for="prof-new-pass" class="block text-xs font-bold text-slate-700 mb-1.5">Kata Sandi Baru</label>
+                    <input type="password" id="prof-new-pass" placeholder="Minimal 6 karakter" class="w-full h-11 px-3.5 rounded-xl border border-slate-200 bg-slate-50 text-sm font-medium focus:bg-white focus:border-brand-600 focus:outline-none">
+                  </div>
+                </div>
+              </div>
+              <button type="submit" id="btn-save-profile" class="px-5 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold">
+                Simpan Perubahan Profil
+              </button>
+            </form>
+          </div>
+
+          <div class="bg-white rounded-2xl border border-[#EEF2EF] p-6 space-y-4">
+            <div>
+              <h3 class="font-bold text-slate-900 text-base">Kapasitas Tandon &amp; Tarif Listrik PLN</h3>
+              <p class="text-xs text-slate-500 mt-0.5">Sesuaikan ukuran tandon air dan tarif listrik per kWh agar perhitungan liter dan biaya Rupiah akurat.</p>
             </div>
-            <button type="submit" id="btn-save-profile" class="px-5 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold">
-              Simpan Perubahan Profil
-            </button>
-          </form>
+            <form id="form-system-config" class="space-y-4">
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label for="sys-tank-capacity" class="block text-xs font-bold text-slate-700 mb-1.5">Kapasitas Tandon (Liter)</label>
+                  <input type="number" id="sys-tank-capacity" min="100" max="50000" step="50" required value="${state.tankCapacityLiters}" class="w-full h-11 px-3.5 rounded-xl border border-slate-200 bg-slate-50 text-sm font-medium focus:bg-white focus:border-brand-600 focus:outline-none">
+                </div>
+                <div>
+                  <label for="sys-tariff" class="block text-xs font-bold text-slate-700 mb-1.5">Tarif Listrik PLN (Rp / kWh)</label>
+                  <input type="number" id="sys-tariff" min="100" max="10000" step="1" required value="${state.tariffPerKwh}" class="w-full h-11 px-3.5 rounded-xl border border-slate-200 bg-slate-50 text-sm font-medium focus:bg-white focus:border-brand-600 focus:outline-none">
+                </div>
+              </div>
+              <div class="flex flex-wrap gap-1.5">
+                ${plnPresets
+                  .map(
+                    (p) => `
+                  <button type="button" data-pln-preset="${p.val}" class="px-2.5 py-1 rounded-full text-[11px] font-semibold transition-colors ${
+                      Number(state.tariffPerKwh) === p.val
+                        ? 'bg-amber-600 text-white'
+                        : 'bg-[#FEF9EA] text-amber-800 border border-[#F5E1B0] hover:bg-amber-100'
+                    }">${p.label}</button>
+                `
+                  )
+                  .join('')}
+              </div>
+              <button type="submit" id="btn-save-system-config" class="px-5 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold">
+                Simpan Tandon &amp; Tarif PLN
+              </button>
+            </form>
+          </div>
         </div>
 
-        <div class="bg-white rounded-2xl border border-[#EEF2EF] p-6 space-y-3">
+        <div class="bg-white rounded-2xl border border-[#EEF2EF] p-6 space-y-3 h-fit">
           <h3 class="font-bold text-slate-900 text-base">Lokasi &amp; Ringkasan Sistem</h3>
           <div class="p-3.5 rounded-xl bg-[#EEF6FD] border border-[#DCEBFA] space-y-2">
             <p class="text-xs font-semibold text-sky-800">Lokasi Prakiraan Cuaca</p>
@@ -2172,6 +2656,8 @@ document.addEventListener('DOMContentLoaded', () => {
             <button type="button" id="settings-change-loc" class="px-3 py-1.5 rounded-lg bg-white text-sky-700 text-xs font-bold border border-sky-200 hover:bg-sky-50">Ubah Lokasi</button>
           </div>
           <div class="flex items-center justify-between p-3 rounded-xl bg-[#EFF8F1]"><span class="text-xs font-semibold">Email Terdaftar</span><span class="text-xs font-bold text-brand-700 truncate max-w-[140px]">${escapeHtml(activeUser.email || 'Belum diisi')}</span></div>
+          <div class="flex items-center justify-between p-3 rounded-xl bg-[#EFF8F1]"><span class="text-xs font-semibold">Kapasitas Tandon</span><span class="text-xs font-bold text-brand-700">${state.tankCapacityLiters.toLocaleString('id-ID')} Liter</span></div>
+          <div class="flex items-center justify-between p-3 rounded-xl bg-[#EFF8F1]"><span class="text-xs font-semibold">Tarif Listrik</span><span class="text-xs font-bold text-brand-700">${formatRupiah(state.tariffPerKwh)}/kWh</span></div>
           <div class="flex items-center justify-between p-3 rounded-xl bg-[#EFF8F1]"><span class="text-xs font-semibold">Total Petak Aktif</span><span class="text-xs font-bold text-brand-700">${state.plots.length} Petak</span></div>
           <div class="flex items-center justify-between p-3 rounded-xl bg-[#EFF8F1]"><span class="text-xs font-semibold">Jadwal Aktif</span><span class="text-xs font-bold text-brand-700">${state.schedules.filter((s) => s.enabled).length} Jadwal</span></div>
           <div class="p-3.5 rounded-xl bg-[#FEF9EA] border border-[#F8EED0] space-y-2.5">
@@ -2187,6 +2673,22 @@ document.addEventListener('DOMContentLoaded', () => {
       document.getElementById('settings-change-loc')?.addEventListener('click', openLocationModal);
       document.getElementById('settings-reset-energy')?.addEventListener('click', handleResetEnergy);
       document.getElementById('settings-reset-soil')?.addEventListener('click', handleResetSoil);
+      secondaryBody.querySelectorAll('[data-pln-preset]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const val = Number(btn.getAttribute('data-pln-preset'));
+          const input = document.getElementById('sys-tariff');
+          if (input && Number.isFinite(val)) input.value = String(val);
+        });
+      });
+      document.getElementById('form-system-config')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const tankCapacityLiters = Number(document.getElementById('sys-tank-capacity')?.value || 2000);
+        const tariffPerKwh = Number(document.getElementById('sys-tariff')?.value || 1445);
+        await persistSettings(
+          { tankCapacityLiters, tariffPerKwh, logAction: 'system-config' },
+          `Tandon (${tankCapacityLiters.toLocaleString('id-ID')} L) & tarif PLN (${formatRupiah(tariffPerKwh)}/kWh) disimpan.`
+        );
+      });
       document.getElementById('form-edit-profile')?.addEventListener('submit', async (e) => {
         e.preventDefault();
         const fullName = document.getElementById('prof-fullname')?.value.trim() || '';

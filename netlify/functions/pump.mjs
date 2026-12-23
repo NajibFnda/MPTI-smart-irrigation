@@ -21,7 +21,8 @@ export default async (req) => {
       SELECT
         is_pump_on, pump_mode, min_moisture, max_moisture,
         location_name, latitude, longitude,
-        tank_level_pct, water_used_liters, water_saved_liters, energy_kwh
+        tank_level_pct, tank_capacity_liters, water_used_liters, water_saved_liters,
+        energy_kwh, tariff_per_kwh
       FROM user_settings
       WHERE user_id = ${auth.uid}
       LIMIT 1
@@ -67,6 +68,11 @@ export default async (req) => {
       tankLevelPct = 100;
     }
 
+    const tankCapacityLiters =
+      body.tankCapacityLiters !== undefined && Number.isFinite(Number(body.tankCapacityLiters))
+        ? Math.max(100, Math.min(50000, Math.round(Number(body.tankCapacityLiters))))
+        : Number(cur.tank_capacity_liters ?? 2000);
+
     const waterUsedLiters = Number.isFinite(Number(body.waterUsedLiters))
       ? Math.max(0, Math.round(Number(body.waterUsedLiters)))
       : Number(cur.water_used_liters ?? 320);
@@ -83,6 +89,11 @@ export default async (req) => {
       energyKwh = 0;
     }
 
+    const tariffPerKwh =
+      body.tariffPerKwh !== undefined && Number.isFinite(Number(body.tariffPerKwh))
+        ? Math.max(100, Math.min(10000, Math.round(Number(body.tariffPerKwh))))
+        : Number(cur.tariff_per_kwh ?? 1445);
+
     await db.sql`
       UPDATE user_settings
       SET is_pump_on = ${isPumpOn},
@@ -93,9 +104,11 @@ export default async (req) => {
           latitude = ${latitude},
           longitude = ${longitude},
           tank_level_pct = ${tankLevelPct},
+          tank_capacity_liters = ${tankCapacityLiters},
           water_used_liters = ${waterUsedLiters},
           water_saved_liters = ${waterSavedLiters},
           energy_kwh = ${energyKwh},
+          tariff_per_kwh = ${tariffPerKwh},
           updated_at = NOW()
       WHERE user_id = ${auth.uid}
     `;
@@ -189,6 +202,13 @@ export default async (req) => {
         subtitle: `Sensor Tanah • ${timeLabel}`,
         tag: 'Pengaturan',
         tone: 'amber',
+      });
+    } else if (body.logAction === 'system-config') {
+      await addActivityLog(db, auth.uid, {
+        title: 'Kapasitas Tandon & Tarif Listrik Diperbarui',
+        subtitle: `Tandon ${tankCapacityLiters.toLocaleString('id-ID')} L • Rp ${tariffPerKwh.toLocaleString('id-ID')}/kWh • ${timeLabel}`,
+        tag: 'Pengaturan',
+        tone: 'blue',
       });
     }
 
