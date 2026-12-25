@@ -4,6 +4,7 @@ import {
   hashPassword,
   isValidEmail,
   normalizeIdentifier,
+  validatePasswordStrength,
 } from '../../lib/auth.mjs';
 import { sendOtpEmail } from '../../lib/brevo.mjs';
 
@@ -34,11 +35,9 @@ export default async (req) => {
       );
     }
 
-    if (password.length < 6) {
-      return Response.json(
-        { ok: false, message: 'Kata Sandi minimal harus 6 karakter.' },
-        { status: 400 }
-      );
+    const pwCheck = validatePasswordStrength(password, { fullName, username, email });
+    if (!pwCheck.ok) {
+      return Response.json({ ok: false, message: pwCheck.message }, { status: 400 });
     }
 
     const db = getDb();

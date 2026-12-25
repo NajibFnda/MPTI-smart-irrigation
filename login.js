@@ -299,6 +299,164 @@ document.addEventListener('DOMContentLoaded', () => {
     return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(email || '').trim());
   }
 
+  const COMMON_WEAK_PASSWORDS = new Set([
+    'password',
+    'password1',
+    'password123',
+    '12345678',
+    '123456789',
+    '1234567890',
+    'qwerty123',
+    'qwertyui',
+    'admin123',
+    'admin1234',
+    'irigasi123',
+    'indonesia',
+    'indonesia1',
+    'bismillah1',
+    'bismillah123',
+    'rahasia123',
+    'abc12345',
+    'abcd1234',
+    '11111111',
+    '00000000',
+  ]);
+
+  function evaluatePasswordStrength(password, context = {}) {
+    const pw = String(password || '');
+    const pwLower = pw.toLowerCase();
+    const pwAlphaNum = pwLower.replace(/[^a-z0-9]/g, '');
+
+    const hasLength = pw.length >= 8;
+    const hasCase = /[a-z]/.test(pw) && /[A-Z]/.test(pw);
+    const hasNumber = /\d/.test(pw);
+    const hasSymbol = /[^A-Za-z0-9]/.test(pw);
+    const isCommon = COMMON_WEAK_PASSWORDS.has(pwLower) || COMMON_WEAK_PASSWORDS.has(pwAlphaNum);
+
+    const cleanName = String(context.fullName || '')
+      .toLowerCase()
+      .replace(/[^a-z0-9]/g, '');
+    const cleanUser = String(context.username || '')
+      .toLowerCase()
+      .replace(/[^a-z0-9]/g, '');
+    const emailLocal = String(context.email || '')
+      .toLowerCase()
+      .split('@')[0]
+      .replace(/[^a-z0-9]/g, '');
+
+    const containsName = cleanName.length >= 4 && pwAlphaNum.includes(cleanName);
+    const containsUser = cleanUser.length >= 4 && pwAlphaNum.includes(cleanUser);
+    const containsEmail = emailLocal.length >= 4 && pwAlphaNum.includes(emailLocal);
+    const isUnique = !isCommon && !containsName && !containsUser && !containsEmail;
+
+    let errorMessage = '';
+    if (!hasLength) {
+      errorMessage = 'Kata sandi minimal harus 8 karakter.';
+    } else if (!hasCase) {
+      errorMessage = 'Kata sandi wajib mengandung kombinasi huruf besar (A–Z) dan huruf kecil (a–z).';
+    } else if (!hasNumber) {
+      errorMessage = 'Kata sandi wajib mengandung minimal 1 angka (0–9).';
+    } else if (isCommon) {
+      errorMessage = 'Kata sandi terlalu umum dan mudah ditebak. Gunakan kombinasi yang lebih unik.';
+    } else if (containsName) {
+      errorMessage = 'Kata sandi tidak boleh sama atau mengandung nama lengkap Anda.';
+    } else if (containsUser) {
+      errorMessage = 'Kata sandi tidak boleh mengandung username Anda.';
+    } else if (containsEmail) {
+      errorMessage = 'Kata sandi tidak boleh mengandung alamat email Anda.';
+    }
+
+    const ok = !errorMessage;
+    let level = 1;
+    let label = 'Lemah';
+    let barColor = 'bg-rose-500';
+    let textColor = 'text-rose-600';
+
+    if (ok && (hasSymbol || pw.length >= 12)) {
+      level = 4;
+      label = 'Sangat Kuat';
+      barColor = 'bg-agri-700';
+      textColor = 'text-agri-700';
+    } else if (ok) {
+      level = 3;
+      label = 'Kuat';
+      barColor = 'bg-agri-600';
+      textColor = 'text-agri-700';
+    } else if ((hasLength && (hasCase || hasNumber)) || (hasCase && hasNumber)) {
+      level = 2;
+      label = 'Sedang (Belum Memenuhi)';
+      barColor = 'bg-amber-500';
+      textColor = 'text-amber-700';
+    }
+
+    return {
+      ok,
+      message: errorMessage,
+      level,
+      label,
+      barColor,
+      textColor,
+      checks: { hasLength, hasCase, hasNumber, isUnique },
+    };
+  }
+
+  function renderPasswordMeter(container, password, context = {}) {
+    if (!container) return;
+    if (!password) {
+      container.classList.add('hidden');
+      container.innerHTML = '';
+      return;
+    }
+    const ev = evaluatePasswordStrength(password, context);
+    const barsHtml = [1, 2, 3, 4]
+      .map(
+        (i) =>
+          `<span class="h-1.5 flex-1 rounded-full transition-colors ${i <= ev.level ? ev.barColor : 'bg-slate-200'}"></span>`
+      )
+      .join('');
+    const rulePill = (passed, text) =>
+      `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold ${
+        passed ? 'bg-[#DCFCE7] text-agri-800' : 'bg-white text-slate-500 border border-slate-200'
+      }">${passed ? '✓' : '•'} ${text}</span>`;
+
+    container.classList.remove('hidden');
+    container.innerHTML = `
+      <div class="flex items-center justify-between text-[11.5px]">
+        <span class="font-semibold text-slate-600">Kekuatan Sandi</span>
+        <span class="font-bold ${ev.textColor}">${ev.label}</span>
+      </div>
+      <div class="flex gap-1.5">${barsHtml}</div>
+      <div class="flex flex-wrap gap-1.5 pt-0.5">
+        ${rulePill(ev.checks.hasLength, 'Min. 8 karakter')}
+        ${rulePill(ev.checks.hasCase, 'Huruf besar & kecil')}
+        ${rulePill(ev.checks.hasNumber, 'Angka (0–9)')}
+        ${rulePill(ev.checks.isUnique, 'Unik (bukan nama/email)')}
+      </div>
+    `;
+  }
+
+  const regPasswordMeter = document.getElementById('reg-password-meter');
+  const resetPasswordMeter = document.getElementById('reset-password-meter');
+
+  function updateRegPasswordMeter() {
+    renderPasswordMeter(regPasswordMeter, regPasswordInput?.value || '', {
+      fullName: regFullnameInput?.value || '',
+      username: regUsernameInput?.value || '',
+      email: regEmailInput?.value || '',
+    });
+  }
+
+  function updateResetPasswordMeter() {
+    renderPasswordMeter(resetPasswordMeter, resetNewPasswordInput?.value || '', {
+      email: pendingResetEmail || forgotEmailInput?.value || '',
+    });
+  }
+
+  [regPasswordInput, regFullnameInput, regUsernameInput, regEmailInput].forEach((el) => {
+    el?.addEventListener('input', updateRegPasswordMeter);
+  });
+  resetNewPasswordInput?.addEventListener('input', updateResetPasswordMeter);
+
   /* =========================================================================
      5. Complete Auth & Redirect to Dashboard
      ========================================================================= */
@@ -429,9 +587,10 @@ document.addEventListener('DOMContentLoaded', () => {
       return;
     }
 
-    if (password.length < 6) {
+    const pwEval = evaluatePasswordStrength(password, { fullName, username, email });
+    if (!pwEval.ok) {
       setFieldErrorState(regPasswordInput, true);
-      showError('Kata Sandi minimal harus 6 karakter.');
+      showError(pwEval.message);
       regPasswordInput?.focus();
       return;
     }
@@ -595,9 +754,10 @@ document.addEventListener('DOMContentLoaded', () => {
       return;
     }
 
-    if (newPassword.length < 6) {
+    const pwEval = evaluatePasswordStrength(newPassword, { email: pendingResetEmail });
+    if (!pwEval.ok) {
       setFieldErrorState(resetNewPasswordInput, true);
-      showError('Kata sandi baru minimal harus 6 karakter.');
+      showError(pwEval.message);
       resetNewPasswordInput?.focus();
       return;
     }

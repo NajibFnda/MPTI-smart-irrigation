@@ -3,6 +3,7 @@ import {
   hashPassword,
   isValidEmail,
   normalizeIdentifier,
+  validatePasswordStrength,
   verifyPassword,
 } from '../../lib/auth.mjs';
 
@@ -24,16 +25,9 @@ export default async (req) => {
       );
     }
 
-    if (newPassword.length < 6) {
-      return Response.json(
-        { ok: false, message: 'Kata sandi baru minimal harus 6 karakter.' },
-        { status: 400 }
-      );
-    }
-
     const db = getDb();
     const rows = await db.sql`
-      SELECT id, otp_hash, otp_expires_at, otp_attempts
+      SELECT id, full_name, username, email, otp_hash, otp_expires_at, otp_attempts
       FROM users
       WHERE LOWER(email) = ${email}
       LIMIT 1
@@ -45,6 +39,15 @@ export default async (req) => {
         { ok: false, message: 'Akun dengan email tersebut tidak ditemukan.' },
         { status: 404 }
       );
+    }
+
+    const pwCheck = validatePasswordStrength(newPassword, {
+      fullName: user.full_name,
+      username: user.username,
+      email: user.email,
+    });
+    if (!pwCheck.ok) {
+      return Response.json({ ok: false, message: pwCheck.message }, { status: 400 });
     }
 
     if ((user.otp_attempts || 0) >= 5) {

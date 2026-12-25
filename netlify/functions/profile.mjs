@@ -1,4 +1,10 @@
-import { getDb, hashPassword, requireAuth, verifyPassword } from '../../lib/auth.mjs';
+import {
+  getDb,
+  hashPassword,
+  requireAuth,
+  validatePasswordStrength,
+  verifyPassword,
+} from '../../lib/auth.mjs';
 import { addActivityLog, formatCurrentTimeWib } from '../../lib/dashboard.mjs';
 
 export default async (req) => {
@@ -46,11 +52,13 @@ export default async (req) => {
           { status: 400 }
         );
       }
-      if (newPassword.length < 6) {
-        return Response.json(
-          { ok: false, message: 'Kata sandi baru minimal harus 6 karakter.' },
-          { status: 400 }
-        );
+      const pwCheck = validatePasswordStrength(newPassword, {
+        fullName: fullName || user.full_name,
+        username: user.username,
+        email: user.email,
+      });
+      if (!pwCheck.ok) {
+        return Response.json({ ok: false, message: pwCheck.message }, { status: 400 });
       }
       nextPasswordHash = hashPassword(newPassword);
       passwordChanged = true;

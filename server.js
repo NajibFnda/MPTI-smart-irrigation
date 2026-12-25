@@ -274,6 +274,78 @@ function isValidEmail(email) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(email || '').trim());
 }
 
+const COMMON_WEAK_PASSWORDS = new Set([
+  'password',
+  'password1',
+  'password123',
+  '12345678',
+  '123456789',
+  '1234567890',
+  'qwerty123',
+  'qwertyui',
+  'admin123',
+  'admin1234',
+  'irigasi123',
+  'indonesia',
+  'indonesia1',
+  'bismillah1',
+  'bismillah123',
+  'rahasia123',
+  'abc12345',
+  'abcd1234',
+  '11111111',
+  '00000000',
+]);
+
+function validatePasswordStrength(password, context = {}) {
+  const pw = String(password || '');
+  const pwLower = pw.toLowerCase();
+  const pwAlphaNum = pwLower.replace(/[^a-z0-9]/g, '');
+
+  if (pw.length < 8) {
+    return { ok: false, message: 'Kata sandi minimal harus 8 karakter.' };
+  }
+  if (!/[a-z]/.test(pw) || !/[A-Z]/.test(pw)) {
+    return {
+      ok: false,
+      message: 'Kata sandi wajib mengandung kombinasi huruf besar (A–Z) dan huruf kecil (a–z).',
+    };
+  }
+  if (!/\d/.test(pw)) {
+    return { ok: false, message: 'Kata sandi wajib mengandung minimal 1 angka (0–9).' };
+  }
+  if (COMMON_WEAK_PASSWORDS.has(pwLower) || COMMON_WEAK_PASSWORDS.has(pwAlphaNum)) {
+    return {
+      ok: false,
+      message: 'Kata sandi terlalu umum dan mudah ditebak. Gunakan kombinasi yang lebih unik.',
+    };
+  }
+
+  const cleanName = String(context.fullName || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, '');
+  if (cleanName.length >= 4 && pwAlphaNum.includes(cleanName)) {
+    return { ok: false, message: 'Kata sandi tidak boleh sama atau mengandung nama lengkap Anda.' };
+  }
+
+  const cleanUser = String(context.username || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, '');
+  if (cleanUser.length >= 4 && pwAlphaNum.includes(cleanUser)) {
+    return { ok: false, message: 'Kata sandi tidak boleh mengandung username Anda.' };
+  }
+
+  const emailLocal = String(context.email || '')
+    .toLowerCase()
+    .split('@')[0]
+    .replace(/[^a-z0-9]/g, '');
+  if (emailLocal.length >= 4 && pwAlphaNum.includes(emailLocal)) {
+    return { ok: false, message: 'Kata sandi tidak boleh mengandung alamat email Anda.' };
+  }
+
+  return { ok: true, message: 'Kata sandi kuat.' };
+}
+
 function generateOtpCode() {
   return String(crypto.randomInt(100000, 1000000));
 }
@@ -524,7 +596,8 @@ const server = http.createServer(async (req, res) => {
         });
       }
       if (!isValidEmail(email)) return sendJson(res, 400, { ok: false, message: 'Format alamat email tidak valid.' });
-      if (password.length < 6) return sendJson(res, 400, { ok: false, message: 'Kata Sandi minimal harus 6 karakter.' });
+      const pwCheck = validatePasswordStrength(password, { fullName, username, email });
+      if (!pwCheck.ok) return sendJson(res, 400, { ok: false, message: pwCheck.message });
 
       const existingByEmail = db.prepare('SELECT id, email_verified FROM users WHERE LOWER(email) = ?').get(email);
       if (existingByEmail && existingByEmail.email_verified) {
@@ -668,10 +741,17 @@ const server = http.createServer(async (req, res) => {
       const newPassword = String(body.newPassword || '');
       if (!isValidEmail(email)) return sendJson(res, 400, { ok: false, message: 'Alamat email tidak valid.' });
       if (!/^\d{6}$/.test(otp)) return sendJson(res, 400, { ok: false, message: 'Kode OTP harus 6 digit angka.' });
-      if (newPassword.length < 6) return sendJson(res, 400, { ok: false, message: 'Kata sandi baru minimal 6 karakter.' });
 
-      const user = db.prepare('SELECT id, otp_hash, otp_expires_at, otp_attempts FROM users WHERE LOWER(email) = ?').get(email);
+      const user = db
+        .prepare('SELECT id, full_name, username, email, otp_hash, otp_expires_at, otp_attempts FROM users WHERE LOWER(email) = ?')
+        .get(email);
       if (!user) return sendJson(res, 404, { ok: false, message: 'Akun tidak ditemukan.' });
+      const pwCheck = validatePasswordStrength(newPassword, {
+        fullName: user.full_name,
+        username: user.username,
+        email: user.email,
+      });
+      if (!pwCheck.ok) return sendJson(res, 400, { ok: false, message: pwCheck.message });
       if ((user.otp_attempts || 0) >= 5) return sendJson(res, 429, { ok: false, message: 'Terlalu banyak percobaan OTP salah.' });
       if (!user.otp_hash || !user.otp_expires_at || new Date(user.otp_expires_at) < new Date()) {
         return sendJson(res, 400, { ok: false, message: 'Kode OTP sudah kedaluwarsa.' });
@@ -767,7 +847,12 @@ const server = http.createServer(async (req, res) => {
     if (newPassword || currentPassword) {
       if (!currentPassword) return sendJson(res, 400, { ok: false, message: 'Masukkan kata sandi saat ini.' });
       if (!verifyPassword(currentPassword, user.password_hash)) return sendJson(res, 400, { ok: false, message: 'Kata sandi saat ini salah.' });
-      if (newPassword.length < 6) return sendJson(res, 400, { ok: false, message: 'Kata sandi baru minimal 6 karakter.' });
+      const pwCheck = validatePasswordStrength(newPassword, {
+        fullName: fullName || user.full_name,
+        username: user.username,
+        email: user.email,
+      });
+      if (!pwCheck.ok) return sendJson(res, 400, { ok: false, message: pwCheck.message });
       nextPasswordHash = hashPassword(newPassword);
       passwordChanged = true;
     }

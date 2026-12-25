@@ -76,6 +76,142 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
+  const COMMON_WEAK_PASSWORDS = new Set([
+    'password',
+    'password1',
+    'password123',
+    '12345678',
+    '123456789',
+    '1234567890',
+    'qwerty123',
+    'qwertyui',
+    'admin123',
+    'admin1234',
+    'irigasi123',
+    'indonesia',
+    'indonesia1',
+    'bismillah1',
+    'bismillah123',
+    'rahasia123',
+    'abc12345',
+    'abcd1234',
+    '11111111',
+    '00000000',
+  ]);
+
+  function evaluatePasswordStrength(password, context = {}) {
+    const pw = String(password || '');
+    const pwLower = pw.toLowerCase();
+    const pwAlphaNum = pwLower.replace(/[^a-z0-9]/g, '');
+
+    const hasLength = pw.length >= 8;
+    const hasCase = /[a-z]/.test(pw) && /[A-Z]/.test(pw);
+    const hasNumber = /\d/.test(pw);
+    const hasSymbol = /[^A-Za-z0-9]/.test(pw);
+    const isCommon = COMMON_WEAK_PASSWORDS.has(pwLower) || COMMON_WEAK_PASSWORDS.has(pwAlphaNum);
+
+    const cleanName = String(context.fullName || '')
+      .toLowerCase()
+      .replace(/[^a-z0-9]/g, '');
+    const cleanUser = String(context.username || '')
+      .toLowerCase()
+      .replace(/[^a-z0-9]/g, '');
+    const emailLocal = String(context.email || '')
+      .toLowerCase()
+      .split('@')[0]
+      .replace(/[^a-z0-9]/g, '');
+
+    const containsName = cleanName.length >= 4 && pwAlphaNum.includes(cleanName);
+    const containsUser = cleanUser.length >= 4 && pwAlphaNum.includes(cleanUser);
+    const containsEmail = emailLocal.length >= 4 && pwAlphaNum.includes(emailLocal);
+    const isUnique = !isCommon && !containsName && !containsUser && !containsEmail;
+
+    let errorMessage = '';
+    if (!hasLength) {
+      errorMessage = 'Kata sandi baru minimal harus 8 karakter.';
+    } else if (!hasCase) {
+      errorMessage = 'Kata sandi baru wajib mengandung huruf besar (A–Z) dan huruf kecil (a–z).';
+    } else if (!hasNumber) {
+      errorMessage = 'Kata sandi baru wajib mengandung minimal 1 angka (0–9).';
+    } else if (isCommon) {
+      errorMessage = 'Kata sandi terlalu umum dan mudah ditebak. Gunakan kombinasi lain.';
+    } else if (containsName) {
+      errorMessage = 'Kata sandi tidak boleh sama atau mengandung nama lengkap Anda.';
+    } else if (containsUser) {
+      errorMessage = 'Kata sandi tidak boleh mengandung username Anda.';
+    } else if (containsEmail) {
+      errorMessage = 'Kata sandi tidak boleh mengandung alamat email Anda.';
+    }
+
+    const ok = !errorMessage;
+    let level = 1;
+    let label = 'Lemah';
+    let barColor = 'bg-rose-500';
+    let textColor = 'text-rose-600';
+
+    if (ok && (hasSymbol || pw.length >= 12)) {
+      level = 4;
+      label = 'Sangat Kuat';
+      barColor = 'bg-brand-700';
+      textColor = 'text-brand-700';
+    } else if (ok) {
+      level = 3;
+      label = 'Kuat';
+      barColor = 'bg-brand-600';
+      textColor = 'text-brand-700';
+    } else if ((hasLength && (hasCase || hasNumber)) || (hasCase && hasNumber)) {
+      level = 2;
+      label = 'Sedang (Belum Memenuhi)';
+      barColor = 'bg-amber-500';
+      textColor = 'text-amber-700';
+    }
+
+    return {
+      ok,
+      message: errorMessage,
+      level,
+      label,
+      barColor,
+      textColor,
+      checks: { hasLength, hasCase, hasNumber, isUnique },
+    };
+  }
+
+  function renderProfilePasswordMeter(container, password, context = {}) {
+    if (!container) return;
+    if (!password) {
+      container.classList.add('hidden');
+      container.innerHTML = '';
+      return;
+    }
+    const ev = evaluatePasswordStrength(password, context);
+    const barsHtml = [1, 2, 3, 4]
+      .map(
+        (i) =>
+          `<span class="h-1.5 flex-1 rounded-full transition-colors ${i <= ev.level ? ev.barColor : 'bg-slate-200'}"></span>`
+      )
+      .join('');
+    const rulePill = (passed, text) =>
+      `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold ${
+        passed ? 'bg-[#DCFCE7] text-brand-800' : 'bg-white text-slate-500 border border-slate-200'
+      }">${passed ? '✓' : '•'} ${text}</span>`;
+
+    container.classList.remove('hidden');
+    container.innerHTML = `
+      <div class="flex items-center justify-between text-[11.5px]">
+        <span class="font-semibold text-slate-600">Kekuatan Sandi Baru</span>
+        <span class="font-bold ${ev.textColor}">${ev.label}</span>
+      </div>
+      <div class="flex gap-1.5">${barsHtml}</div>
+      <div class="flex flex-wrap gap-1.5 pt-0.5">
+        ${rulePill(ev.checks.hasLength, 'Min. 8 karakter')}
+        ${rulePill(ev.checks.hasCase, 'Huruf besar & kecil')}
+        ${rulePill(ev.checks.hasNumber, 'Angka (0–9)')}
+        ${rulePill(ev.checks.isUnique, 'Unik (bukan nama/email)')}
+      </div>
+    `;
+  }
+
   const headerUserName = document.getElementById('header-user-name');
   const headerUserRole = document.getElementById('header-user-role');
   const headerUserInitials = document.getElementById('header-user-initials');
@@ -2602,9 +2738,10 @@ document.addEventListener('DOMContentLoaded', () => {
                   </div>
                   <div>
                     <label for="prof-new-pass" class="block text-xs font-bold text-slate-700 mb-1.5">Kata Sandi Baru</label>
-                    <input type="password" id="prof-new-pass" placeholder="Minimal 6 karakter" class="w-full h-11 px-3.5 rounded-xl border border-slate-200 bg-slate-50 text-sm font-medium focus:bg-white focus:border-brand-600 focus:outline-none">
+                    <input type="password" id="prof-new-pass" placeholder="Min. 8 karakter (A-Z, a-z, 0-9)" class="w-full h-11 px-3.5 rounded-xl border border-slate-200 bg-slate-50 text-sm font-medium focus:bg-white focus:border-brand-600 focus:outline-none">
                   </div>
                 </div>
+                <div id="prof-password-meter" class="hidden mt-3 p-3 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2"></div>
               </div>
               <button type="submit" id="btn-save-profile" class="px-5 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold">
                 Simpan Perubahan Profil
@@ -2689,6 +2826,16 @@ document.addEventListener('DOMContentLoaded', () => {
           `Tandon (${tankCapacityLiters.toLocaleString('id-ID')} L) & tarif PLN (${formatRupiah(tariffPerKwh)}/kWh) disimpan.`
         );
       });
+      const profNewPassInput = document.getElementById('prof-new-pass');
+      const profPassMeter = document.getElementById('prof-password-meter');
+      profNewPassInput?.addEventListener('input', () => {
+        renderProfilePasswordMeter(profPassMeter, profNewPassInput.value, {
+          fullName: document.getElementById('prof-fullname')?.value || activeUser.fullName,
+          username: activeUser.username,
+          email: activeUser.email,
+        });
+      });
+
       document.getElementById('form-edit-profile')?.addEventListener('submit', async (e) => {
         e.preventDefault();
         const fullName = document.getElementById('prof-fullname')?.value.trim() || '';
@@ -2698,6 +2845,21 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!fullName) {
           showToast('Nama Lengkap tidak boleh kosong.', 'error');
           return;
+        }
+        if (newPassword || currentPassword) {
+          if (!currentPassword) {
+            showToast('Masukkan kata sandi saat ini untuk mengganti sandi.', 'error');
+            return;
+          }
+          const pwEval = evaluatePasswordStrength(newPassword, {
+            fullName,
+            username: activeUser.username,
+            email: activeUser.email,
+          });
+          if (!pwEval.ok) {
+            showToast(pwEval.message, 'error');
+            return;
+          }
         }
         const { ok, data } = await apiRequest('/api/profile', {
           method: 'PATCH',
