@@ -1,5 +1,5 @@
 /**
- * Irigasi Cerdas — Halaman Masuk, Buat Akun, Verifikasi OTP & Reset Kata Sandi
+ * AgroCare — Halaman Masuk, Buat Akun, Verifikasi OTP & Reset Kata Sandi
  * Terhubung ke Netlify Functions + PostgreSQL serta server lokal SQLite (server.js).
  */
 
@@ -310,6 +310,7 @@ document.addEventListener('DOMContentLoaded', () => {
     'qwertyui',
     'admin123',
     'admin1234',
+    'agrocare123',
     'irigasi123',
     'indonesia',
     'indonesia1',

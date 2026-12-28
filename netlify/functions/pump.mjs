@@ -185,7 +185,7 @@ export default async (req) => {
     } else if (body.logAction === 'mode-change') {
       await addActivityLog(db, auth.uid, {
         title: `Mode Pompa: ${pumpMode === 'otomatis' ? 'Otomatis' : 'Manual'}`,
-        subtitle: `Kontrol Irigasi • ${timeLabel}`,
+        subtitle: `Kontrol Penyiraman • ${timeLabel}`,
         tag: pumpMode === 'otomatis' ? 'Otomatis' : 'Manual',
         tone: 'purple',
       });

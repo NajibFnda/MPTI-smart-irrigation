@@ -1,6 +1,6 @@
-# Irigasi Cerdas — Smart Irrigation Web Dashboard
+# AgroCare — Smart Farm Monitoring & Care Web Dashboard
 
-Aplikasi web full-stack untuk pemantauan kelembapan lahan, penjadwalan penyiraman harian, otomatisasi irigasi berbasis data cuaca real-time, pelaporan air & listrik, serta manajemen pengguna (Panel Admin). Proyek ini dikembangkan untuk mata kuliah **Manajemen Proyek Teknologi Informasi (MPTI)**.
+Aplikasi web full-stack untuk pemantauan kelembapan lahan, prakiraan cuaca lokal real-time, penjadwalan penyiraman harian, pelaporan air & listrik, serta manajemen pengguna (Panel Admin). Proyek ini dikembangkan untuk mata kuliah **Manajemen Proyek Teknologi Informasi (MPTI)**.
 
 - **Demo Live (Produksi):** https://irigasi-cerdas-app.netlify.app
 - **Repository GitHub:** https://github.com/NajibFnda/MPTI-smart-irrigation

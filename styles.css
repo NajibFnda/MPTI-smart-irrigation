@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Irigasi Cerdas — Custom Styles & Micro-Interactions
+   AgroCare — Custom Styles & Micro-Interactions
    ========================================================================== */
 
 :root {
@@ -62,7 +62,7 @@ body {
   animation: toast-slide-in 0.2s ease-out forwards;
 }
 
-/* Custom Range Input (for Kontrol Irigasi sub-view) */
+/* Custom Range Input (for Jadwal & Siram sub-view) */
 input[type="range"].irigasi-slider {
   -webkit-appearance: none;
   appearance: none;

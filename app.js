@@ -1,5 +1,5 @@
 /**
- * Irigasi Cerdas — Dasbor Pemantauan & Kontrol Irigasi Lahan
+ * AgroCare — Dasbor Pemantauan Lahan, Cuaca Lokal & Jadwal Perawatan Tanaman
  * 100% terhubung ke API & database PostgreSQL/SQLite:
  * - Auth Guard & profil pengguna (edit profil & ganti kata sandi)
  * - Pompa, tandon air, pemakaian listrik, batas kelembapan, lokasi cuaca
@@ -87,6 +87,7 @@ document.addEventListener('DOMContentLoaded', () => {
     'qwertyui',
     'admin123',
     'admin1234',
+    'agrocare123',
     'irigasi123',
     'indonesia',
     'indonesia1',
@@ -248,7 +249,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const initials = getInitials(displayName);
     const isAdmin = activeUser.role === 'admin';
 
-    document.title = `Irigasi Cerdas — Dasbor Lahan ${displayName}`;
+    document.title = `AgroCare — Dasbor Lahan ${displayName}`;
     if (headerUserName) headerUserName.textContent = displayName;
     if (headerUserRole) headerUserRole.textContent = displayRole;
     if (headerUserInitials) headerUserInitials.textContent = initials;
@@ -1853,7 +1854,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const estCost = Math.round(state.energyKwh * state.tariffPerKwh);
 
     const rows = [
-      ['Laporan Harian Irigasi Cerdas', `Tanggal: ${todayStr}`, `Pemilik: ${activeUser.fullName}`],
+      ['Laporan Harian AgroCare', `Tanggal: ${todayStr}`, `Pemilik: ${activeUser.fullName}`],
       ['Kebun / Lahan', activeUser.farmName || 'Pemilik Lahan', `Lokasi Cuaca: ${state.locationName}`],
       [],
       ['Ringkasan Sistem', 'Nilai', 'Keterangan'],
@@ -1896,7 +1897,7 @@ document.addEventListener('DOMContentLoaded', () => {
       activeUser.fullName.replace(/[^a-zA-Z0-9]+/g, '_').replace(/^_|_$/g, '') || 'Pengguna';
     const link = document.createElement('a');
     link.href = url;
-    link.download = `Laporan_Irigasi_Cerdas_${safeFileName}.csv`;
+    link.download = `Laporan_AgroCare_${safeFileName}.csv`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -1930,8 +1931,8 @@ document.addEventListener('DOMContentLoaded', () => {
       title: 'Prakiraan Cuaca Lahan',
       subtitle: 'Informasi cuaca lokal otomatis menyesuaikan lokasi lahan Anda.',
     },
-    'kontrol-irigasi': {
-      title: 'Kontrol Irigasi & Jadwal Otomatis',
+    'kontrol-penyiraman': {
+      title: 'Jadwal & Kontrol Penyiraman',
       subtitle: 'Atur mode pompa, batas kelembapan, simulasi otomatis, dan jadwal siram harian.',
     },
     laporan: {
@@ -1944,7 +1945,7 @@ document.addEventListener('DOMContentLoaded', () => {
     },
     bantuan: {
       title: 'Bantuan Penggunaan',
-      subtitle: 'Panduan singkat memakai aplikasi Irigasi Cerdas.',
+      subtitle: 'Panduan singkat memakai aplikasi AgroCare.',
     },
     admin: {
       title: 'Panel Admin — Pengguna Terdaftar',
@@ -2106,7 +2107,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `Daftar_Pengguna_Irigasi_Cerdas_${new Date().toISOString().slice(0, 10)}.csv`;
+    link.download = `Daftar_Pengguna_AgroCare_${new Date().toISOString().slice(0, 10)}.csv`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -2333,7 +2334,7 @@ document.addEventListener('DOMContentLoaded', () => {
       secondaryBody.querySelectorAll('[data-sub-delete-plot]').forEach((btn) => {
         btn.addEventListener('click', () => deletePlotById(Number(btn.getAttribute('data-sub-delete-plot'))));
       });
-    } else if (section === 'kontrol-irigasi') {
+    } else if (section === 'kontrol-penyiraman') {
       const isOn = state.isPumpOn;
       const isAuto = state.pumpMode === 'otomatis';
       const plotOptions = ['Semua Petak', ...state.plots.map((p) => p.name)]
@@ -2440,7 +2441,7 @@ document.addEventListener('DOMContentLoaded', () => {
             plotUpdates: [{ id: firstPlot.id, moisture: dryVal, pumpOn: false }],
             customLog: {
               title: `Simulasi Sensor: ${firstPlot.name} Kering (${dryVal}%)`,
-              subtitle: 'Pengujian Otomatisasi Irigasi',
+              subtitle: 'Pengujian Otomatisasi Lahan',
               tag: 'Simulasi',
               tone: 'amber',
             },
@@ -2619,7 +2620,7 @@ document.addEventListener('DOMContentLoaded', () => {
         <div class="print-only hidden md:col-span-2 lg:col-span-3 pb-4 mb-2 border-b-2 border-brand-600">
           <div class="flex items-start justify-between gap-4">
             <div>
-              <p class="text-xs font-bold uppercase tracking-wider text-brand-700">Laporan Pemantauan Irigasi Cerdas</p>
+              <p class="text-xs font-bold uppercase tracking-wider text-brand-700">Laporan Pemantauan Lahan AgroCare</p>
               <h2 class="text-xl font-extrabold text-slate-900 mt-0.5">${escapeHtml(activeUser.farmName || 'Lahan Pertanian')}</h2>
               <p class="text-xs text-slate-600 mt-1">Pemilik: <strong>${escapeHtml(activeUser.fullName)}</strong> • Lokasi Cuaca: ${escapeHtml(state.locationName)}</p>
             </div>
@@ -2882,11 +2883,11 @@ document.addEventListener('DOMContentLoaded', () => {
     } else if (section === 'bantuan') {
       secondaryBody.innerHTML = `
         <div class="bg-white rounded-2xl border border-[#EEF2EF] p-6 space-y-3 md:col-span-3">
-          <h3 class="font-bold text-slate-900">Cara Mudah Menggunakan Irigasi Cerdas</h3>
+          <h3 class="font-bold text-slate-900">Cara Mudah Menggunakan AgroCare</h3>
           <ul class="space-y-2 text-sm text-slate-600 list-disc pl-5">
             <li><strong>Otomatisasi Real-Time:</strong> Saat tanah kering (&lt; batas minimum) dalam mode <em>Otomatis</em>, sistem menyiram otomatis dan berhenti ketika cukup lembap — atau menunda siram jika peluang hujan Open-Meteo tinggi (≥ 60%).</li>
             <li><strong>Isi Tandon &amp; Biaya Listrik:</strong> Sisa air tandon dan biaya listrik diperbarui sesuai pemakaian penyiraman. Klik tombol <em>Isi</em> pada kartu tandon untuk mengisi ulang hingga 100%.</li>
-            <li><strong>Jadwal Harian &amp; Petak Lahan:</strong> Tambah/edit petak tanaman di tabel dashboard atau atur jadwal siram rutin di menu <em>Kontrol Irigasi</em>.</li>
+            <li><strong>Jadwal Harian &amp; Petak Lahan:</strong> Tambah/edit petak tanaman di tabel dashboard atau atur jadwal siram rutin di menu <em>Jadwal &amp; Siram</em>.</li>
             <li><strong>Profil &amp; Lokasi Cuaca:</strong> Ubah nama kebun, kata sandi, dan kota lokasi kebun di menu <em>Pengaturan Alat</em> atau langsung lewat tombol <em>Ubah Lokasi</em>.</li>
           </ul>
         </div>

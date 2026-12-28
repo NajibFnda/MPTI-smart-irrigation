@@ -104,7 +104,7 @@ export default async (req) => {
 
       await addActivityLog(db, auth.uid, {
         title: `Jadwal Dihapus: ${deleted[0].label}`,
-        subtitle: `Kontrol Irigasi • ${timeLabel}`,
+        subtitle: `Jadwal & Siram • ${timeLabel}`,
         tag: 'Dihapus',
         tone: 'purple',
       });

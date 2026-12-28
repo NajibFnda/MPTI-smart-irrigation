@@ -1,8 +1,8 @@
 {
-  "name": "irigasi-cerdas-app",
+  "name": "agrocare-app",
   "version": "1.0.0",
   "private": true,
-  "description": "Irigasi Cerdas — Dasbor Pemantauan & Kontrol Irigasi Lahan dengan Netlify Database",
+  "description": "AgroCare — Dasbor Pemantauan Lahan, Cuaca Lokal, dan Jadwal Perawatan Tanaman dengan Netlify Database",
   "scripts": {
     "start": "node server.js",
     "build": "node build-static.js"

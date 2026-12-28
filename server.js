@@ -1,5 +1,5 @@
 /**
- * Irigasi Cerdas — Backend Server & Database SQLite (Zero External Dependencies)
+ * AgroCare — Backend Server & Database SQLite (Zero External Dependencies)
  * Mendukung autentikasi bertoken, verifikasi & reset password OTP via Brevo,
  * serta persistensi status pompa, tandon, listrik, jadwal, riwayat kelembapan,
  * petak lahan, lokasi cuaca, profil, dan log aktivitas.
@@ -285,6 +285,7 @@ const COMMON_WEAK_PASSWORDS = new Set([
   'qwertyui',
   'admin123',
   'admin1234',
+  'agrocare123',
   'irigasi123',
   'indonesia',
   'indonesia1',
@@ -1006,7 +1007,7 @@ const server = http.createServer(async (req, res) => {
     } else if (body.logAction === 'mode-change') {
       addActivityLog(auth.uid, {
         title: `Mode Pompa: ${pumpMode === 'otomatis' ? 'Otomatis' : 'Manual'}`,
-        subtitle: `Kontrol Irigasi • ${timeLabel}`,
+        subtitle: `Kontrol Penyiraman • ${timeLabel}`,
         tag: pumpMode === 'otomatis' ? 'Otomatis' : 'Manual',
         tone: 'purple',
       });
@@ -1118,7 +1119,7 @@ const server = http.createServer(async (req, res) => {
       const cur = db.prepare('SELECT label FROM schedules WHERE id = ? AND user_id = ?').get(id, auth.uid);
       if (!cur) return sendJson(res, 404, { ok: false, message: 'Jadwal tidak ditemukan.' });
       db.prepare('DELETE FROM schedules WHERE id = ? AND user_id = ?').run(id, auth.uid);
-      addActivityLog(auth.uid, { title: `Jadwal Dihapus: ${cur.label}`, subtitle: `Kontrol Irigasi • ${timeLabel}`, tag: 'Dihapus', tone: 'purple' });
+      addActivityLog(auth.uid, { title: `Jadwal Dihapus: ${cur.label}`, subtitle: `Jadwal & Siram • ${timeLabel}`, tag: 'Dihapus', tone: 'purple' });
       return sendJson(res, 200, { ok: true, ...getDashboardSnapshot(auth.uid) });
     }
   }
@@ -1237,7 +1238,7 @@ const server = http.createServer(async (req, res) => {
 
 if (require.main === module) {
   server.listen(PORT, () => {
-    console.log(`Server Irigasi Cerdas berjalan di http://localhost:${PORT}`);
+    console.log(`Server AgroCare berjalan di http://localhost:${PORT}`);
     console.log(`Database SQLite tersimpan di: ${DB_PATH}`);
   });
 }
