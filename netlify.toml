@@ -20,6 +20,54 @@
   force = true
 
 [[redirects]]
+  from = "/petak-lahan"
+  to = "/index.html"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/cuaca"
+  to = "/index.html"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/jadwal-siram"
+  to = "/index.html"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/kontrol-penyiraman"
+  to = "/index.html"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/laporan"
+  to = "/index.html"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/pengaturan-alat"
+  to = "/index.html"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/bantuan"
+  to = "/index.html"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/admin"
+  to = "/index.html"
+  status = 200
+  force = true
+
+[[redirects]]
   from = "/login"
   to = "/login.html"
   status = 200

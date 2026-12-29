@@ -3052,13 +3052,68 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
 
-  function navigateTo(section) {
+  const ROUTE_TO_SECTION = {
+    '/dashboard': 'dashboard',
+    '/petak-lahan': 'petak-lahan',
+    '/cuaca': 'cuaca',
+    '/jadwal-siram': 'kontrol-penyiraman',
+    '/kontrol-penyiraman': 'kontrol-penyiraman',
+    '/laporan': 'laporan',
+    '/pengaturan-alat': 'pengaturan-alat',
+    '/bantuan': 'bantuan',
+    '/admin': 'admin',
+  };
+
+  const SECTION_TO_ROUTE = {
+    dashboard: '/dashboard',
+    'petak-lahan': '/petak-lahan',
+    cuaca: '/cuaca',
+    'kontrol-penyiraman': '/jadwal-siram',
+    laporan: '/laporan',
+    'pengaturan-alat': '/pengaturan-alat',
+    bantuan: '/bantuan',
+    admin: '/admin',
+  };
+
+  function getSectionFromLocation() {
+    const cleanPath = window.location.pathname.replace(/\/+$/, '') || '/dashboard';
+    if (ROUTE_TO_SECTION[cleanPath]) return ROUTE_TO_SECTION[cleanPath];
+    const hashKey = window.location.hash.replace(/^#/, '');
+    if (hashKey && SECTION_TO_ROUTE[hashKey]) return hashKey;
+    return 'dashboard';
+  }
+
+  function updateDocumentTitle(section) {
+    if (section === 'dashboard') {
+      document.title = `AgroCare — Dasbor Lahan ${activeUser.fullName}`;
+    } else if (secondaryMeta[section]?.title) {
+      document.title = `AgroCare — ${secondaryMeta[section].title}`;
+    }
+  }
+
+  function navigateTo(section, { pushHistory = true, replaceHistory = false } = {}) {
     if (section === 'admin' && activeUser.role !== 'admin') {
       showToast('Akses ditolak. Halaman Panel Admin khusus akun Admin.', 'error');
       section = 'dashboard';
+      replaceHistory = true;
     }
 
     currentNav = section;
+    const targetPath = SECTION_TO_ROUTE[section] || '/dashboard';
+    try {
+      if (replaceHistory) {
+        if (window.location.pathname !== targetPath || window.location.hash) {
+          window.history.replaceState({ section }, '', targetPath);
+        }
+      } else if (pushHistory && window.location.pathname !== targetPath) {
+        window.history.pushState({ section }, '', targetPath);
+      }
+    } catch {
+      // Ignore history API errors
+    }
+
+    updateDocumentTitle(section);
+
     navLinks.forEach((link) => {
       const isMatch = link.getAttribute('data-nav') === section;
       link.classList.toggle('active', isMatch);
@@ -3080,6 +3135,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (window.innerWidth < 1024) setSidebarOpen(false);
   }
+
+  window.addEventListener('popstate', () => {
+    navigateTo(getSectionFromLocation(), { pushHistory: false });
+  });
 
   navLinks.forEach((link) => {
     link.addEventListener('click', (e) => {
@@ -3330,6 +3389,11 @@ document.addEventListener('DOMContentLoaded', () => {
       const { ok, data } = await apiRequest('/api/dashboard');
       if (ok && data.ok) {
         applyDashboardSnapshot(data);
+        if (currentNav === 'admin' && activeUser.role !== 'admin') {
+          navigateTo('dashboard', { pushHistory: false, replaceHistory: true });
+        } else {
+          updateDocumentTitle(currentNav);
+        }
       }
     } catch (err) {
       if (err.message !== 'Unauthorized') {
@@ -3345,6 +3409,11 @@ document.addEventListener('DOMContentLoaded', () => {
       setInterval(fetchLiveWeather, 10 * 60 * 1000);
       startLiveSimulationLoop();
     }
+  }
+
+  const initialSection = getSectionFromLocation();
+  if (initialSection !== 'dashboard') {
+    navigateTo(initialSection, { pushHistory: false, replaceHistory: true });
   }
 
   bootstrapDashboard();

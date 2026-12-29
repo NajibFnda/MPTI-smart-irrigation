@@ -1210,10 +1210,22 @@ const server = http.createServer(async (req, res) => {
     return res.end('Method Not Allowed');
   }
 
+  const DASHBOARD_ROUTES = new Set([
+    '/dashboard',
+    '/petak-lahan',
+    '/cuaca',
+    '/jadwal-siram',
+    '/kontrol-penyiraman',
+    '/laporan',
+    '/pengaturan-alat',
+    '/bantuan',
+    '/admin',
+  ]);
+  const cleanPath = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname;
   let targetRelative = pathname.replace(/^\/+/, '');
-  if (pathname === '/' || pathname === '/login' || pathname === '/login/') {
+  if (cleanPath === '/' || cleanPath === '/login') {
     targetRelative = 'login.html';
-  } else if (pathname === '/dashboard' || pathname === '/dashboard/') {
+  } else if (DASHBOARD_ROUTES.has(cleanPath)) {
     targetRelative = 'index.html';
   }
   const resolvedPath = path.resolve(ROOT_DIR, targetRelative);
