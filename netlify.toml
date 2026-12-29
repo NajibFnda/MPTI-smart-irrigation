@@ -8,6 +8,30 @@
   node_bundler = "esbuild"
 
 [[redirects]]
+  from = "/dashboard"
+  to = "/index.html"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/dashboard/"
+  to = "/index.html"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/login"
+  to = "/login.html"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/login/"
+  to = "/login.html"
+  status = 200
+  force = true
+
+[[redirects]]
   from = "/"
   to = "/login.html"
   status = 200

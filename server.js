@@ -1210,7 +1210,12 @@ const server = http.createServer(async (req, res) => {
     return res.end('Method Not Allowed');
   }
 
-  const targetRelative = pathname === '/' ? 'login.html' : pathname.replace(/^\/+/, '');
+  let targetRelative = pathname.replace(/^\/+/, '');
+  if (pathname === '/' || pathname === '/login' || pathname === '/login/') {
+    targetRelative = 'login.html';
+  } else if (pathname === '/dashboard' || pathname === '/dashboard/') {
+    targetRelative = 'index.html';
+  }
   const resolvedPath = path.resolve(ROOT_DIR, targetRelative);
 
   const blockedPrefixes = [DB_DIR, path.join(ROOT_DIR, 'lib'), path.join(ROOT_DIR, 'netlify')];

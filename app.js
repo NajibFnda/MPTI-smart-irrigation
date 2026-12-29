@@ -24,7 +24,7 @@ document.addEventListener('DOMContentLoaded', () => {
   })();
 
   if (!authToken) {
-    window.location.replace('login.html?auth=required');
+    window.location.replace('/login?auth=required');
     return;
   }
 
@@ -35,7 +35,7 @@ document.addEventListener('DOMContentLoaded', () => {
     } catch {
       // Ignore storage errors
     }
-    window.location.replace(`login.html?auth=${reason}`);
+    window.location.replace(`/login?auth=${reason}`);
   }
 
   async function apiRequest(url, options = {}) {

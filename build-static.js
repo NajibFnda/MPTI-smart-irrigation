@@ -11,5 +11,16 @@ for (const file of FILES) {
   fs.copyFileSync(path.join(ROOT, file), path.join(PUBLIC_DIR, file));
 }
 
-fs.writeFileSync(path.join(PUBLIC_DIR, '_redirects'), '/  /login.html  200!\n', 'utf8');
+fs.writeFileSync(
+  path.join(PUBLIC_DIR, '_redirects'),
+  [
+    '/dashboard   /index.html  200!',
+    '/dashboard/  /index.html  200!',
+    '/login       /login.html  200!',
+    '/login/      /login.html  200!',
+    '/            /login.html  200!',
+    '',
+  ].join('\n'),
+  'utf8'
+);
 console.log('Static publish directory ready:', PUBLIC_DIR);

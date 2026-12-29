@@ -2,7 +2,7 @@
 
 Aplikasi web full-stack untuk pemantauan kelembapan lahan, prakiraan cuaca lokal real-time, penjadwalan penyiraman harian, pelaporan air & listrik, serta manajemen pengguna (Panel Admin). Proyek ini dikembangkan untuk mata kuliah **Manajemen Proyek Teknologi Informasi (MPTI)**.
 
-- **Demo Live (Produksi):** https://irigasi-cerdas-app.netlify.app
+- **Demo Live (Produksi):** https://agrocare.my.id
 - **Repository GitHub:** https://github.com/NajibFnda/MPTI-smart-irrigation
 
 ---

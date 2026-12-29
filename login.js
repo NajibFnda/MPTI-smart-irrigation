@@ -28,6 +28,9 @@ document.addEventListener('DOMContentLoaded', () => {
   // Login elements
   const loginForm = document.getElementById('login-form');
   const usernameInput = document.getElementById('input-username');
+  const clearUsernameBtn = document.getElementById('btn-clear-username');
+  const rememberedUserChip = document.getElementById('remembered-user-chip');
+  const rememberedUserValue = document.getElementById('remembered-user-value');
   const passwordInput = document.getElementById('input-password');
   const rememberCheckbox = document.getElementById('remember-me');
   const submitLoginBtn = document.getElementById('btn-submit-login');
@@ -77,17 +80,42 @@ document.addEventListener('DOMContentLoaded', () => {
   let resendTimerId = null;
 
   /* =========================================================================
-     1. Restore "Ingat Saya" username & Check Redirect Query Params
+     1. Restore "Ingat Saya" chip without overwriting browser Password Manager
      ========================================================================= */
+  function syncClearUsernameBtn() {
+    if (!clearUsernameBtn || !usernameInput) return;
+    clearUsernameBtn.classList.toggle('hidden', !usernameInput.value);
+  }
+
   try {
     const savedUser = localStorage.getItem(REMEMBER_STORAGE_KEY);
-    if (savedUser && usernameInput && rememberCheckbox) {
-      usernameInput.value = savedUser;
+    if (savedUser && rememberCheckbox) {
       rememberCheckbox.checked = true;
+      if (rememberedUserChip && rememberedUserValue) {
+        rememberedUserValue.textContent = savedUser;
+        rememberedUserChip.classList.remove('hidden');
+        rememberedUserChip.addEventListener('click', () => {
+          if (usernameInput) {
+            usernameInput.value = savedUser;
+            syncClearUsernameBtn();
+            passwordInput?.focus();
+          }
+        });
+      }
     }
   } catch {
     // Ignore storage issues
   }
+
+  usernameInput?.addEventListener('input', syncClearUsernameBtn);
+  usernameInput?.addEventListener('change', syncClearUsernameBtn);
+  clearUsernameBtn?.addEventListener('click', () => {
+    if (usernameInput) usernameInput.value = '';
+    if (passwordInput) passwordInput.value = '';
+    syncClearUsernameBtn();
+    usernameInput?.focus();
+  });
+  syncClearUsernameBtn();
 
   /* =========================================================================
      2. UI Mode Switching (Masuk / Buat Akun / Verifikasi OTP / Lupa Sandi)
@@ -485,7 +513,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (submitOtpLabel) submitOtpLabel.textContent = 'Membuka Dashboard...';
 
     setTimeout(() => {
-      window.location.href = 'index.html';
+      window.location.href = '/dashboard';
     }, 650);
   }
 
